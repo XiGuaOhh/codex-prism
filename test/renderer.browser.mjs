@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.2. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.1. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
@@ -4601,5 +4602,62 @@ test('Cache details stay clear of a zoomed toolbar in narrow and wide layouts',a
     assert.ok(state.left>=0&&state.right<=width&&state.top>=0&&state.bottom<=state.limit,JSON.stringify(state));
     await page.keyboard.press('Escape');
     await page.locator('.cp-usage-cache').blur();
+  }
+});
+test('Smooth caret stays aligned after editor zoom and font changes',async t=>{
+  const page=await editor(t);
+  for(const [zoom,font] of [[1,14],[1,16],[1.1,16],[1.25,16],[0.9,14]]){
+    await page.evaluate(([z,f])=>{
+      const ed=document.querySelector('.ProseMirror');
+      ed.closest('[data-composer-surface-variant]').style.zoom=z;
+      ed.style.fontSize=f+'px';
+      ed.querySelector('p').style.fontSize=f+'px';
+    },[zoom,font]);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('Prism test 0123456789');
+    await page.waitForTimeout(280);
+    const r=await caret(page);
+    assert.ok(r.visible && Math.abs(r.x-r.target)<1,JSON.stringify({zoom,font,r}));
+  }
+});
+
+test('Zoomed multiline caret follows Chinese composition and scrolling',async t=>{
+  const page=await editor(t);
+  await page.evaluate(()=>{document.body.style.zoom='1.25'});
+  await page.keyboard.insertText(('\n测试换行').repeat(10));
+  const ime=await page.context().newCDPSession(page);
+  await ime.send('Input.imeSetComposition',{text:'nihao',selectionStart:5,selectionEnd:5});
+  assert.ok((await caret(page)).visible);
+  await ime.send('Input.insertText',{text:'你好'});
+  await page.waitForTimeout(240);
+  const pos=await page.evaluate(()=>{
+    const r=document.querySelector('[data-codex-prism-caret-visible]').getBoundingClientRect();
+    const line=getSelection().getRangeAt(0).getBoundingClientRect();
+    const parent=document.querySelector('[data-composer-input-layout]');
+    return {dy:Math.abs((r.y+r.height/2)-(line.y+line.height/2)),dx:Math.abs(r.x-line.x),scroll:parent.scrollTop};
+  });
+  assert.ok(pos.scroll>0 && pos.dx<1.5 && pos.dy<1.5,JSON.stringify(pos));
+});
+
+test('Application menu pairs native background and text when Prism overrides the host theme',async t=>{
+  for(const host of ['light','dark']){
+    const page=await fixture(t,{motionLevel:'off'},html.replace(/data-theme="(light|dark)"/,'data-theme="'+host+'"'));
+    await page.evaluate(host=>{
+      const root=document.documentElement;
+      root.style.setProperty('--app-color-background-application-menu',host==='light'?'#f8f8f9':'#1f1f1f');
+      const menu=document.createElement('div');
+      menu.id='test-app-menu';
+      menu.setAttribute('role','menu');
+      menu.style.cssText='color:var(--app-color-foreground-application-menu);background:var(--color-codex-application-menu,var(--app-color-background-application-menu))';
+      document.body.append(menu);
+    },host);
+    for(const mode of ['dark','light','dark']){
+      await hostPatch(page,{themeMode:mode,darkPalette:'obsidian',lightPreset:'crystal',motionLevel:'off'});
+      const colors=await page.locator('#test-app-menu').evaluate(menu=>{
+        const s=getComputedStyle(menu);
+        return [s.color,s.backgroundColor];
+      });
+      assert.deepEqual(colors,mode==='dark'?['rgb(241, 242, 245)','rgb(24, 25, 30)']:['rgb(25, 34, 55)','rgb(255, 255, 255)']);
+    }
   }
 });
