@@ -12,6 +12,14 @@ import { fileURLToPath } from 'node:url';
 import { ownsLinuxPort } from '../src/platform/linux-codex.mjs';
 import { readPortFileDetails } from '../src/platform/codex-env.mjs';
 
+import { startDialog } from '../src/platform/linux-launcher.mjs';
+
+test('dialog startup rejects missing helpers, detects early failure and accepts a clean exit', async () => {
+  await assert.rejects(startDialog(path.join(os.tmpdir(), 'prism-missing-' + process.pid), []), { code: 'ENOENT' });
+  assert.equal(await startDialog(process.execPath, ['-e', 'process.exit(1)']), false);
+  assert.equal(await startDialog(process.execPath, ['-e', 'process.exit(0)']), true);
+});
+
 const linux = { skip: process.platform !== 'linux' };
 const cli = fileURLToPath(new URL('../bin/codex-prism.mjs', import.meta.url));
 
@@ -128,6 +136,16 @@ test('Linux bare launch shows a dialog when notification delivery is unavailable
       assert.equal(fs.existsSync(dialog), false);
       assert.equal(process.kill(desktop.pid, 0), true);
     }
+    helper('notify-send', 'exit 1');
+    helper('zenity', 'exit 1');
+    helper('kdialog', 'exit 0');
+    assert.equal(run('launch').notification, 'kdialog');
+    helper('kdialog', 'exit 2');
+    helper('xmessage', 'exit 0');
+    assert.equal(run('launch').notification, 'xmessage');
+    helper('xmessage', 'exit 1');
+    assert.equal(run('launch').notification, 'stderr');
+    assert.equal(process.kill(desktop.pid, 0), true);
   } finally {
     desktop.stdin.end();
     run('uninstall');

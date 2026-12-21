@@ -1,5 +1,27 @@
 # 更新日志 · Changelog
 
+## [v0.4.0](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.0) · 2026-12-21
+
+### Linux 桌面端支持
+
+感谢 [@Coooood147](https://github.com/Coooood147) 在 [#16](https://github.com/XiGuaOhh/codex-prism/pull/16) 中贡献 Linux 支持和 Ubuntu 实机验证。
+
+- 新增应用菜单入口和登录自启动，重新安装时保留已关闭的自启动设置。适配 Linux 菜单栏、侧栏及对话上下边缘的壁纸过渡。
+- 普通入口已打开客户端时，Prism 保留会话并提示手动重开。通知不可用时依次尝试 Zenity、KDialog 和 xmessage，弹窗工具启动后立即报错会切换到下一个。
+- [下载 Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.0/Codex-Prism-v0.4.0-Linux.tar.gz)，使用 Node.js 22+ 和原生桌面客户端。解压后在包含 `package.json` 的目录运行 `node bin/codex-prism.mjs install`，无需 sudo。保存工作并完全退出客户端，再从应用菜单启动 **Codex (Prism)**。首次启动会在本机回环地址开启随机调试端口，请仅在可信环境中使用。
+
+**Windows**　已使用 v0.3.11 可继续使用。需要升级时，请解压 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.0/Codex-Prism-v0.4.0-Windows.zip) 到长期保留的目录，运行 `npm.cmd run install:codex`。设置与图库保留。新版启动器和后台需要完整安装，本次不提供界面热更新包。Wallpaper Engine 集成仍仅支持 Windows。
+
+### Linux desktop support
+
+Thanks to @Coooood147 for the native launcher, XDG autostart, wallpaper transitions and Ubuntu testing in #16. Reinstallation respects disabled autostart. If notifications fail, Prism tries desktop dialogs in sequence and skips helpers that fail immediately. Running sessions stay open.
+
+**Linux**　Extract the Linux archive and run `node bin/codex-prism.mjs install` as your desktop user with Node.js 22+ and the native desktop app. Save your work, quit the app fully and open **Codex (Prism)** from the applications menu. The launcher opens a random loopback debugging port. Use it only in a trusted environment.
+
+**Windows**　You can stay on v0.3.11. To upgrade, extract the Windows ZIP and run `npm.cmd run install:codex`. This release requires a full installation and has no live UI package. Wallpaper Engine remains Windows-only.
+
+[中文安装说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.4.0/README.zh-CN.md) · [Setup](https://github.com/XiGuaOhh/codex-prism/blob/v0.4.0/README.md) · [SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.0/SHA256SUMS.txt) · [Compare](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.11...v0.4.0)
+
 ## [v0.3.11](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.11) · 2026-12-21
 
 ### 用量显示与输入响应

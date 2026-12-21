@@ -121,6 +121,24 @@ export function startDaemonDetached() {
   return detached(process.execPath, [cli, 'daemon']);
 }
 
+// A helper may spawn successfully but exit immediately without opening a display.
+// Do not wait for the user to dismiss a working dialog.
+export async function startDialog(tool, args) {
+  const child = spawn(tool, args, { detached: true, stdio: 'ignore', windowsHide: true });
+  await once(child, 'spawn');
+  return new Promise(resolve => {
+    function finish(ok) {
+      clearTimeout(timer);
+      child.off('exit', onExit);
+      child.unref();
+      resolve(ok);
+    }
+    function onExit(code) { finish(code === 0); }
+    const timer = setTimeout(() => finish(true), 800);
+    child.once('exit', onExit);
+  });
+}
+
 async function showRestartNotice(message) {
   const title = 'Codex Prism';
   // A successful spawn can still fail to deliver to the notification service.
@@ -134,8 +152,7 @@ async function showRestartNotice(message) {
     ['xmessage', ['-center', '-title', title, '-buttons', 'OK:0', message]],
   ]) {
     try {
-      await detached(tool, args);
-      return tool;
+      if (await startDialog(tool, args)) return tool;
     } catch { /* try the next desktop's dialog helper */ }
   }
   console.error(title + ': ' + message);
