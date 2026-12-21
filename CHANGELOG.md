@@ -1,5 +1,24 @@
 # 更新日志 · Changelog
 
+## [v0.4.1](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.1) · 2026-12-21
+
+### 修复界面缩放后的用量条偏移
+
+- 修复缓存、TPS 和上下文用量在界面缩放后偏离工具栏、遮挡模型按钮的问题。无需重置字号或缩放。空间不足时，用量条会另起一行。
+- 修复缓存详情弹窗随页面缩放错位的问题，兼容显示和隐藏原生上下文圆环。
+
+**已有用户**　v0.2.0 至 v0.4.0 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，确认安装 v0.4.1。无需逐版更新或重装。界面更新保留现有后台版本。
+
+**完整安装**　[Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.1/Codex-Prism-v0.4.1-Windows.zip) 解压后运行 `npm.cmd run install:codex`。[Linux tar.gz](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.1/Codex-Prism-v0.4.1-Linux.tar.gz) 解压后运行 `node bin/codex-prism.mjs install`。均在包含 `package.json` 的目录执行。
+
+### Usage bar alignment at different zoom levels
+
+The usage bar now follows the composer’s zoom and leaves the model picker clickable. The cache details popup accounts for page zoom independently. The fix works with the native context ring shown or hidden.
+
+On v0.2.0 through v0.4.0, open **Alt + Shift + P → System → Live UI updates → Check for updates** and confirm v0.4.1. The signed UI update keeps your installed background service.
+
+[中文安装说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.4.1/README.zh-CN.md) · [Setup](https://github.com/XiGuaOhh/codex-prism/blob/v0.4.1/README.md) · [SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.1/SHA256SUMS.txt) · [Compare](https://github.com/XiGuaOhh/codex-prism/compare/v0.4.0...v0.4.1)
+
 ## [v0.4.0](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.0) · 2026-12-21
 
 ### Linux 桌面端支持
