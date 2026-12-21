@@ -22,7 +22,10 @@ const previousCompiler = previous ? await import(pathToFileURL(path.join(previou
 const uiSources = () => Object.fromEntries(UI_PARTS.map(name =>
   [name,fs.readFileSync(new URL('../src/runtime/'+name,import.meta.url),'utf8')]));
 const launch = process.env.PRISM_BROWSER_PATH
-  ? { executablePath:process.env.PRISM_BROWSER_PATH } : { channel:'msedge' };
+  ? { executablePath:process.env.PRISM_BROWSER_PATH } : { channel:process.platform === 'linux' ? 'chrome' : 'msedge' };
+// The 60 fps video test needs hardware compositing on Linux. With software
+// rendering the player can legitimately skip its high-rate presentation path.
+if (process.platform === 'linux' && process.env.DISPLAY) launch.args = ['--enable-gpu', '--use-angle=gl'];
 let browser;
 before(async () => { browser = await chromium.launch({ ...launch, headless:true }); });
 after(async () => { await browser?.close(); });
@@ -429,6 +432,153 @@ test('wallpaper shows through the backing and the conversation, then restores th
     const delta=sample.reduce((sum,channel,k)=>sum+Math.abs(channel-plain[i][k]),0);
     assert.ok(delta>10,'no scene behind sample '+i);
   });
+});
+
+test('Linux wallpaper feathers the menu, clipped transcript, sidebar and footer without masking controls',async t=>{
+  const markup=`<!doctype html><html data-codex-os="linux" data-theme="light"><style>
+    body{margin:0}
+    [data-app-shell-frame]{position:relative;height:100vh}
+    .h-toolbar-sm{display:flex;position:relative;z-index:40;height:36px;app-region:drag}
+    button{color:var(--color-text-tertiary);app-region:no-drag}
+    button:disabled{opacity:.4}
+    [data-app-shell-workspace-row]{position:relative;isolation:isolate;display:flex;height:calc(100% - 36px)}
+    aside{position:relative;width:260px}
+    [data-app-shell-sidebar-open="false"] aside{display:none}
+    main{position:relative;flex:1;isolation:isolate;overflow:hidden;border-top-left-radius:12px}
+    [data-app-shell-main-pane]{position:absolute;inset:46px 0 0;overflow:hidden}
+    [data-app-shell-fade]{position:absolute;inset:0 0 auto;height:40px;pointer-events:none}
+    .host-footer{position:absolute;inset:auto 0 0;height:114px}
+    [data-app-action-timeline-scroll]{height:100%;overflow:auto}
+  </style><div id="root"><div data-app-shell-frame data-app-shell-application-menu-bar="true" data-app-shell-sidebar-open="true">
+    <div class="h-toolbar-sm"><button disabled>›</button><div role="menubar"><button>File</button></div></div>
+    <div data-app-shell-workspace-row>
+      <aside><nav data-sidebar-navigation-root></nav></aside>
+      <main data-app-shell-main-surface><div data-app-shell-main-pane>
+        <div data-app-shell-fade></div><div data-app-shell-focus-area><div data-app-action-timeline-scroll>
+          <div class="host-footer"><div data-thread-scroll-footer><button>Send</button></div></div>
+        </div></div>
+      </div></main><header data-app-shell-titlebar="true"></header>
+    </div>
+  </div></div></html>`;
+  const cfg={themeMode:'light',motionLevel:'off',reduceCodexMotion:false,intensity:0,mascot:{enabled:false},
+    wallpaper:{enabled:true,scene:'aurora',panelAlpha:0,convOverlay:0,dim:0}};
+  const page=await fixture(t,cfg,markup);
+  await page.setViewportSize({width:900,height:520});
+  await page.waitForSelector('html[data-codex-prism-wallpaper="1"]');
+  await page.mouse.move(700,300);
+  // Sharp stripes make both a one-pixel cutoff and a missing blur measurable.
+  await page.addStyleTag({content:`
+    #codex-prism-wallpaper-layer{background:repeating-conic-gradient(black 0 25%,white 0 50%) 0 0/6px 6px}
+    #codex-prism-wallpaper-layer>*{visibility:hidden}
+  `});
+  const profile=async()=>page.evaluate(async png=>{
+    const img=new Image();
+    img.src='data:image/png;base64,'+png;
+    await img.decode();
+    const ctx=Object.assign(document.createElement('canvas'),{width:img.width,height:img.height}).getContext('2d');
+    ctx.drawImage(img,0,0);
+    const pixels=ctx.getImageData(0,0,img.width,img.height).data;
+    const contrast=(x,y,dx,dy)=>{
+      const at=(x,y)=>pixels[4*(y*img.width+x)];
+      return Math.abs(at(x,y)-at(x+dx,y+dy));
+    };
+    const column=Array.from({length:img.height},(_,y)=>contrast(601,y,3,0));
+    const row=y=>Array.from({length:img.width},(_,x)=>contrast(x,y,0,3));
+    const step=a=>Math.max(...a.slice(1).map((v,i)=>Math.abs(v-a[i])));
+    return {vertical:step(column),sidebar:step(row(271)),footer:step(row(481)),
+      top:column[82],bottom:column[481],center:column[271],left:row(271)[100],right:row(481)[899]};
+  },(await page.screenshot()).toString('base64'));
+  const check=async()=>{
+    const p=await profile();
+    assert.ok(Math.max(p.vertical,p.sidebar,p.footer)<25,JSON.stringify(p));
+    assert.ok(p.center>220 && p.right>170 && p.top<25 && p.bottom<25,JSON.stringify(p));
+    return p;
+  };
+  assert.ok((await check()).left<25);
+  const style=(selector,property,pseudo)=>page.locator(selector).evaluate(
+    (node,[key,k])=>getComputedStyle(node,k)[key],[property,pseudo]);
+  assert.equal(await style('[data-app-action-timeline-scroll]','maskImage'),'none');
+  assert.equal(await style('#root main','pointerEvents','::after'),'none');
+  assert.equal(await style('.h-toolbar-sm','webkitAppRegion'),'drag');
+  assert.equal(await style('[role=menubar] button','webkitAppRegion'),'no-drag');
+  assert.equal(await style('[role=menubar]','opacity'),'0.96');
+  assert.equal(await style('#root button:disabled','opacity'),'0.4');
+  assert.equal(await style('#root main','borderTopLeftRadius'),'12px');
+  await page.locator('#root aside').evaluate(n=>n.setAttribute('data-app-shell-left-panel-appearance',''));
+  assert.equal((await page.evaluate(inspectPrismLayout)).sidebarBlur,true);
+  assert.equal(await style('#root aside','maskImage'),'none');
+  assert.ok((await check()).left<25);
+  await page.locator('[data-app-shell-frame]').evaluate(n=>n.dataset.appShellSidebarOpen='false');
+  for(const titleStyle of ['clear','mist']){
+    await hostPatch(page,{...cfg,titleStyle});
+    assert.ok((await check()).left>220);
+  }
+  assert.equal(await style('#root main','borderTopLeftRadius'),'0px');
+  assert.match(await style('[data-app-shell-frame]','backdropFilter','::before'),/blur/);
+  await hostPatch(page,{...cfg,titleStyle:'mist',performanceMode:true});
+  assert.equal(await style('[data-app-shell-frame]','backdropFilter','::before'),'none');
+  assert.equal(await style('#root main','backdropFilter','::after'),'none');
+  assert.equal(await style('.host-footer','backdropFilter','::before'),'none');
+  await hostPatch(page,{...cfg,reduceCodexMotion:true});
+  assert.equal(await style('#root main','backdropFilter','::after'),'none');
+  assert.equal(await style('.host-footer','backdropFilter','::before'),'none');
+});
+
+test('Linux scrolling text fades out before the editor without a full-width wallpaper filter',async t=>{
+  // The desktop editor is an absolute sibling of the long scrolling column.
+  // A static footer over wallpaper alone cannot expose text leaking through it.
+  const markup=html.replace('<html ','<html data-codex-os="linux" ').replace('</style>',`
+    [data-app-action-timeline-scroll]{height:100%;overflow:auto;padding-top:32px;scrollbar-width:none}
+    .column{display:flex;flex-direction:column;overflow:clip;min-height:100%}
+    article{height:5600px;margin-left:84px;width:40px;background:black}
+    .spacer{height:114px}
+    #codex-prism-wallpaper-layer{background:#ffdded!important}
+    #codex-prism-wallpaper-layer>*{visibility:hidden}
+  </style>`).replace('<div class="host-footer">',`
+    <div class="column"><article data-thread-user-message-navigation-content></article><div class="spacer"></div></div>
+    <div class="host-footer">`);
+  const cfg={wallpaper:{enabled:true,scene:'aurora',dim:0,panelAlpha:0,convOverlay:0},
+    themeMode:'light',intensity:0,motionLevel:'off',mascot:{enabled:false},reduceCodexMotion:false};
+  const page=await fixture(t,cfg,markup);
+  page.setDefaultTimeout(4000);
+  await page.setViewportSize({width:1180,height:620});
+  const scroll=page.locator('[data-app-action-timeline-scroll]'),column=page.locator('.column');
+  await page.waitForSelector('[data-cp-thread-fade]');
+  const measure=async top=>{
+    await scroll.evaluate((s,t)=>{s.scrollTop=t;},top);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const y=(await page.locator('.host-footer').boundingBox()).y;
+    const png=await page.screenshot({clip:{x:368,y:y-52,width:144,height:52}});
+    const values=await page.evaluate(async src=>{
+      const image=new Image();
+      image.src='data:image/png;base64,'+src;
+      await image.decode();
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.drawImage(image,0,0);
+      const channel=x=>Array.from(ctx.getImageData(x,0,1,52).data).filter((_,i)=>i%4===0);
+      const ink=channel(4),paper=channel(132);
+      const step=a=>Math.max(...a.slice(1).map((v,i)=>Math.abs(v-a[i])));
+      return {start:ink[6],mid:ink[32],end:ink[50],textJump:step(ink),paperJump:step(paper)};
+    },png.toString('base64'));
+    assert.ok(values.start<12 && values.mid>60 && values.mid<195 && values.end>228,JSON.stringify(values));
+    assert.ok(values.textJump<22 && values.paperJump<4,JSON.stringify(values));
+  };
+  assert.equal(await page.locator('.host-footer').evaluate(e=>getComputedStyle(e,'::before').content),'none');
+  assert.equal(await column.evaluate(c=>getComputedStyle(c,'::after').pointerEvents),'none');
+  assert.equal(await scroll.evaluate(s=>s.scrollHeight),32+5600+114);
+  await measure(0);
+  await measure(3111);
+  await page.setViewportSize({width:1180,height:544});
+  await page.locator('[data-composer-surface-variant]').evaluate(c=>c.style.minHeight='156px');
+  await page.locator('.spacer').evaluate(c=>c.style.height='172px');
+  await measure(2277);
+  await scroll.evaluate(s=>{s.scrollTop=s.scrollHeight;});
+  await page.locator('.ProseMirror').click();
+  assert.ok(await page.locator('.ProseMirror').evaluate(e=>document.activeElement===e));
+  await hostPatch(page,{...cfg,enabled:false});
+  assert.equal(await column.getAttribute('data-cp-thread-fade'),null);
+  assert.equal(await column.evaluate(c=>getComputedStyle(c).maskImage),'none');
+  assert.equal(await scroll.evaluate(s=>s.scrollHeight),32+5600+172);
 });
 
 test('composer glow has no opaque inset strips across window sizes',async t => {
@@ -3248,8 +3398,10 @@ test('shortcut icon card offers a standalone tool on older hosts and only sends 
   const state=iconRepair=>page.evaluate(s=>window.__codexPrismUpdateState(s),{phase:'idle',current:BASE_VERSION,iconRepair});
   await page.keyboard.press('Alt+Shift+p');
   await page.locator('[data-tab=system]').click();
-  await state(undefined);
   const card=page.locator('.shortcut-card');
+  await state('unsupported');
+  assert.equal(await card.count(),0);
+  await state(undefined);
   const url='https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd';
   assert.equal(await card.getByRole('link',{name:'下载修复工具'}).getAttribute('href'),url);
   await card.getByRole('button',{name:'复制下载链接'}).click();
@@ -3932,6 +4084,9 @@ async function enableHeat(page){
   if(await tab.getAttribute('aria-current')!=='page')await tab.click();
   await page.getByRole('switch',{name:'记录每日 Token 用量'}).click();
   await page.keyboard.press('Alt+Shift+p');
+  // Linux Chromium can finish the click before the heatmap elects its writer.
+  await page.waitForFunction(async () => (await navigator.locks.query()).held
+    .some(lock => lock.name.startsWith('codex-prism:heat:')));
 }
 const heatReport=(page,id,total,last,extra={})=>page.evaluate(({id,total,last,extra})=>{
   const usage=n=>({inputTokens:n-5,outputTokens:5,cachedInputTokens:3,reasoningOutputTokens:2});
