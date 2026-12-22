@@ -659,3 +659,8 @@ html[data-codex-os="linux"][data-codex-prism-enabled="1"] {
     }
   }
 }
+
+/* Let the native image viewer own the close target above the title bar. */
+body:has(:is([data-testid="image-preview-dismiss-area"],[data-image-preview-toolbar],[data-image-preview-navigation]):not([hidden],[hidden] *,[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"] *)) #codex-prism-dock-host {
+  --cp-preview-trigger-display:none;
+}

@@ -4661,3 +4661,27 @@ test('Application menu pairs native background and text when Prism overrides the
     }
   }
 });
+
+test('Image preview close control receives clicks over the Prism trigger',async t=>{
+  const page=await fixture(t);
+  for (const marker of ['data-testid','data-image-preview-toolbar','data-image-preview-navigation']) {
+    const result=await page.evaluate(marker=>{
+      const host=document.getElementById('codex-prism-dock-host');
+      const trigger=host.shadowRoot.querySelector('.trigger');
+      const {x,y,width,height}=trigger.getBoundingClientRect();
+      const hit=()=>document.elementFromPoint(x+width/2,y+height/2);
+      const preview=document.createElement('div');
+      preview.setAttribute(marker,marker==='data-testid'?'image-preview-dismiss-area':'');
+      const close=document.createElement('button');
+      Object.assign(close.style,{position:'fixed',left:x+'px',top:y+'px',width:width+'px',height:height+'px',zIndex:'9999'});
+      preview.append(close);
+      document.body.append(preview);
+      const clickable=hit()===close;
+      preview.hidden=true;
+      const restored=hit()===host;
+      preview.remove();
+      return [clickable,restored,hit()===host];
+    },marker);
+    assert.deepEqual(result,[true,true,true],marker);
+  }
+});
