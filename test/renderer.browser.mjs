@@ -40,6 +40,8 @@ const html = `<!doctype html><html data-theme="dark" lang="zh-CN"><style>
   [data-app-shell-frame]{display:flex;height:100vh;padding-top:36px}
   header{position:absolute;inset:0 0 auto;height:36px}
   [data-app-shell-surface-backing]{position:absolute;inset:36px 0 0 268px;background:#0e0e11}
+  /* 26.1218 paints the chat background on a second surface. */
+  [data-app-shell-surface-backing]::before{content:"";position:absolute;inset:0;background:#0e0e11;border-radius:inherit}
   aside{width:268px} main{flex:1;position:relative;isolation:isolate}
   [data-app-shell-fade]{position:absolute;inset:46px 0 auto;height:40px;background:linear-gradient(#0e0e11,transparent)}
   .host-footer{position:absolute;inset:auto 0 0;pointer-events:none}
@@ -429,6 +431,7 @@ test('wallpaper shows through the backing and the conversation, then restores th
   assert.doesNotMatch(fade,/\brgb\(/);
   await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),normalizeConfig({mascot:{enabled:false}}));
   assert.equal((await paint())[0],'rgb(14, 14, 17)');
+  assert.equal(await page.locator('[data-app-shell-surface-backing]').evaluate(el=>getComputedStyle(el,'::before').backgroundColor),'rgb(14, 14, 17)');
   assert.equal(await page.locator('#codex-prism-wallpaper-layer').count(),0);
   const plain=await sample();
   painted.forEach((sample,i)=>{
@@ -1651,7 +1654,7 @@ test('home ripples honor focus, visibility, reduced motion, static mode and clea
   await moving();
   await page.evaluate(()=>document.querySelector('[data-composer-placement]').dataset.composerPlacement='thread');
   await page.waitForSelector('.cp-atmosphere[data-home="0"]',{state:'attached'});
-  await page.waitForTimeout(160);await quiet();
+  await moving(); // All includes an existing thread, even after leaving the home screen.
   await page.evaluate(()=>document.querySelector('[data-composer-placement]').dataset.composerPlacement='home');
   await moving();
   await page.evaluate(()=>window.__codexPrismDispose());
@@ -4766,4 +4769,113 @@ test('home heatmap yields to attachments and returns after the composer shrinks'
   assert.ok(r.y+r.height<=620,JSON.stringify(r));
   await box.locator('[data-composer-attachments]').evaluate(el=>el.remove());
   await page.locator(heatPanel).waitFor({state:'visible',timeout:2500});
+});
+
+const splitThread=html.replace('<div data-app-shell-fade="true">','<div data-app-shell-main-pane data-app-shell-workspace-layout="split" style="position:relative;width:72%;height:100%;isolation:isolate"><div data-app-shell-fade="true">')
+  .replace('<div class="host-footer">',`<div style="min-height:100%;display:flex;flex-direction:column">
+    <div data-thread-user-message-navigation-content style="display:flex;flex-direction:column;padding-bottom:32px;flex:1 0 auto">
+      <div data-user-message-bubble data-user-message-has-prompt style="margin-top:auto">
+        <div class="break-words whitespace-pre-wrap opacity-70" style="opacity:.7">Sample</div>
+        <button style="opacity:.7">Copy</button>
+      </div>
+    </div><div style="flex:none;height:114px"></div></div><div class="host-footer">`)
+  .replace('<div data-app-action-timeline-scroll>','<div data-app-action-timeline-scroll style="height:100%;overflow:auto">')
+  .replace('</main>','</div><section style="position:absolute;inset:0 0 0 72%">Summary</section></main>');
+
+test('Split thread keeps prompt text readable without changing actions or classic bubbles',async t=>{
+  const cfg={themeMode:'dark',wallpaper:{enabled:true,scene:'aurora'},bubbleStyle:'prism',mascot:{enabled:false}};
+  const page=await fixture(t,cfg,splitThread);
+  await page.waitForSelector('.cp-wp-media');
+  const shadow=()=>page.locator('.opacity-70').evaluate(el=>getComputedStyle(el).textShadow);
+  assert.notEqual(await shadow(),'none');
+  const opacity=()=>page.locator('[data-user-message-bubble] > :is(.opacity-70,button)').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).opacity));
+  assert.deepEqual(await opacity(),['1','0.7']);
+  // Sample the composited bubble, with the brightest and darkest wallpaper.
+  async function contrast(backdrop){
+    await page.addStyleTag({content:'#codex-prism-wallpaper-layer{background:'+backdrop+'!important}.cp-wp-media{visibility:hidden}[data-user-message-bubble]{padding:20px}'});
+    const box=await page.locator('[data-user-message-bubble]').boundingBox();
+    const png=await page.screenshot({clip:{x:Math.round(box.x+160),y:Math.round(box.y+28),width:3,height:3}});
+    const ratio=await page.evaluate(async data=>{
+      const img=new Image();
+      img.src='data:image/png;base64,'+data;
+      await img.decode();
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.drawImage(img,0,0);
+      ctx.fillStyle=getComputedStyle(document.querySelector('.opacity-70')).color;
+      ctx.fillRect(3,0,1,1);
+      const lum=x=>[...ctx.getImageData(x,0,1,1).data].slice(0,3).reduce((v,n,i)=>{
+        const c=n/255;
+        return v+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+      },.05);
+      return Math.max(lum(1),lum(3))/Math.min(lum(1),lum(3));
+    },png.toString('base64'));
+    assert.ok(ratio>=4.5,backdrop+' contrast '+ratio);
+  }
+  await contrast('white');
+  await hostPatch(page,{...cfg,themeMode:'light',bubbleStyle:'aura'});
+  await contrast('black');
+  assert.deepEqual(await opacity(),['1','0.7']);
+  await hostPatch(page,{...cfg,bubbleStyle:'classic'});
+  assert.deepEqual(await opacity(),['0.7','0.7']);
+  assert.equal(await shadow(),'none');
+});
+
+test('Split thread reserves the last line only while pets are present',async t=>{
+  const page=await fixture(t,{mascot:{enabled:true}},splitThread);
+  await page.setViewportSize({width:1079,height:540});
+  const gap=()=>page.evaluate(()=>document.querySelector('[data-composer-surface-variant]').getBoundingClientRect().top-document.querySelector('[data-user-message-bubble]').getBoundingClientRect().bottom);
+  await page.waitForSelector('.cp-dual-stage');
+  assert.ok(await gap()>=64,String(await gap()));
+  await hostPatch(page,{mascot:{enabled:false}});
+  await page.waitForSelector('.cp-dual-stage',{state:'detached'});
+  assert.equal(await gap(),32);
+  const rail=page.locator('[data-app-action-timeline-scroll]');
+  await rail.evaluate(el=>{
+    el.querySelector('[data-thread-user-message-navigation-content]').style.minHeight='1800px';
+    el.scrollTop=el.scrollHeight;
+  });
+  await page.waitForTimeout(450);
+  await hostPatch(page,{mascot:{enabled:true}});
+  await page.waitForSelector('.cp-dual-stage');
+  assert.ok(await gap()>=64,String(await gap()));
+  await hostPatch(page,{mascot:{enabled:false}});
+  await rail.evaluate(el=>el.scrollTop=237);
+  await page.waitForTimeout(450);
+  await hostPatch(page,{mascot:{enabled:true}});
+  await page.waitForSelector('.cp-dual-stage');
+  assert.equal(await rail.evaluate(el=>el.scrollTop),237);
+});
+
+test('Split thread ripples follow the chat column and drift after pointer activity settles',async t=>{
+  const cfg={ripple:'all',motionLevel:'ultra',onDemand:true,mascot:{enabled:false}};
+  const page=await fixture(t,cfg,splitThread);
+  await page.waitForSelector('.cp-runes');
+  await page.evaluate(()=>{
+    window.framesPainted=0;
+    for(const [proto,key] of [[WebGL2RenderingContext.prototype,'drawArrays'],[CanvasRenderingContext2D.prototype,'putImageData']]){
+      const original=proto[key];
+      proto[key]=function(...args){
+        if(this.canvas.matches?.('.cp-runes'))framesPainted++;
+        return original.apply(this,args);
+      };
+    }
+  });
+  await page.mouse.move(500,300);
+  await page.waitForTimeout(1150);
+  await page.evaluate(()=>{framesPainted=0});
+  await page.waitForTimeout(1050);
+  const count=await page.evaluate(()=>framesPainted);
+  assert.ok(count>=2&&count<=8,String(count));
+  await page.waitForTimeout(3250);
+  const idle=await page.evaluate(()=>framesPainted);
+  await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(()=>framesPainted),idle);
+  await page.mouse.move(530,300);
+  await page.waitForFunction(n=>framesPainted>n,idle,{timeout:2000});
+  const aligned=()=>page.evaluate(()=>Math.abs(document.querySelector('.cp-runes').getBoundingClientRect().width-document.querySelector('[data-app-shell-main-pane]').getBoundingClientRect().width)<2);
+  assert.ok(await aligned());
+  await page.locator('[data-app-shell-main-pane]').evaluate(el=>el.style.width='60%');
+  await page.waitForFunction(()=>Math.abs(document.querySelector('.cp-runes').getBoundingClientRect().width-document.querySelector('[data-app-shell-main-pane]').getBoundingClientRect().width)<2,null,{timeout:2000});
+  await hostPatch(page,{...cfg,ripple:'home'});
+  await page.waitForSelector('.cp-runes',{state:'detached',timeout:2000});
 });

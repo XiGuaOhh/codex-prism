@@ -1,5 +1,27 @@
 # 更新日志 · Changelog
 
+## [v0.4.4](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.4) · 2026-12-23
+
+### 对话壁纸、文字和桌宠
+
+- 修复新版 Codex 左侧有壁纸、对话区却是黑底的问题。关闭壁纸时恢复原生背景。
+- 改善棱镜和柔雾气泡内部分自发消息的文字对比度，保留经典气泡和按钮原有样式。
+- 字符波纹选择「全部」时，已有对话中也会缓慢刷新。打开摘要栏时，光效跟随对话区域调整大小。保留空闲暂停、轻量模式和系统减少动效设置。
+- 桌宠开启时为末条消息多留 38 像素。翻看历史消息时保持原有阅读位置。
+
+**更新方式**　v0.2.0 至 v0.4.3 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**。本次修复均包含在签名界面包中。想让波纹出现在已有对话中，请选 **外观 → 字符波纹 → 全部**。
+
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.4/Codex-Prism-v0.4.4-Windows.zip) · [Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.4/Codex-Prism-v0.4.4-Linux.tar.gz)
+
+### Conversation backgrounds, text and pets
+
+- Restore wallpaper behind the conversation when newer Codex builds paint an opaque layer over it. Disabling wallpaper restores the native background.
+- Improve contrast for dimmed prompt text in Prism and Mist bubbles. Classic bubbles and action buttons retain their original styling.
+- With Character ripples set to All, existing conversations keep a slow animation between pointer movements. Effects follow the chat width when the summary panel opens and respect idle, lightweight and reduced motion settings.
+- Leave 38 extra pixels above the composer for pets while preserving the reading position in older messages.
+
+**Update**　On v0.2.0 through v0.4.3, use **Alt + Shift + P → System → Live UI updates → Check for updates**. All fixes are available in the signed UI package. Select **Appearance → Character ripples → All** to enable ripples in existing conversations.
+
 ## [v0.4.3](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.3) · 2026-12-23
 
 ### Windows 更新后重连与界面修复
