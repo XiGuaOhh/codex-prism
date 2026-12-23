@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.2. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.1. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
@@ -4679,10 +4680,16 @@ test('Image preview close control receives clicks over the Prism trigger',async 
       const clickable=hit()===close;
       preview.hidden=true;
       const restored=hit()===host;
-      preview.remove();
-      return [clickable,restored,hit()===host];
+      const parent=document.createElement('div');
+      document.body.append(parent);
+      parent.append(preview);
+      preview.hidden=false;
+      parent.setAttribute('aria-hidden','true');
+      const parentHidden=hit()===host;
+      parent.remove();
+      return [clickable,restored,parentHidden,hit()===host];
     },marker);
-    assert.deepEqual(result,[true,true,true],marker);
+    assert.deepEqual(result,[true,true,true,true],marker);
   }
 });
 
@@ -4713,4 +4720,50 @@ test('Browser comment overlays stay transparent when they inherit wallpaper styl
     assert.notEqual(colors.host,'rgba(0, 0, 0, 0)');
     assert.equal(colors.popup,'rgba(0, 0, 0, 0)');
   }
+});
+test('usage follows toolbar reflow without covering a single-line editor',async t=>{
+  const page=await usageFixture(t);
+  const layout=async single=>page.evaluate(single=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    box.style.height='143px';
+    box.dataset.composerLayout=single?'single-line':'multi-line';
+    const input=box.querySelector('[data-composer-input-layout]');
+    input.style.height=single?'40px':'72px';
+    input.style.width=single?'71%':'100%';
+    box.querySelector('.ProseMirror p').textContent='测试文字'.repeat(12);
+    const tools=box.querySelector('[data-composer-body]');
+    tools.style.position='absolute';
+    tools.style.inset=(single?12:92)+'px 0 auto';
+  },single);
+  for(const single of [true,false,true,false]){
+    await layout(single);
+    await page.waitForTimeout(170);
+    const result=await page.evaluate(()=>{
+      const bar=document.querySelector('.cp-usage'),a=bar.getBoundingClientRect();
+      const b=document.querySelector('[data-composer-input-layout]').getBoundingClientRect();
+      const ring=document.querySelector('#ring').getBoundingClientRect();
+      return {visible:bar.checkVisibility({visibilityProperty:true}),overlap:a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top,dy:Math.abs(a.top+a.height/2-ring.top-ring.height/2)};
+    });
+    assert.ok(!result.visible||!result.overlap,JSON.stringify(result));
+    if(!single)assert.ok(result.visible&&result.dy<1,JSON.stringify(result));
+  }
+});
+
+test('home heatmap yields to attachments and returns after the composer shrinks',async t=>{
+  const open=await taskWindows(t,heatHome);
+  const page=await open('index');
+  await enableHeat(page);await heatWait(page,0);
+  await page.setViewportSize({width:1060,height:620});
+  const box=page.locator('[data-composer-surface-variant]');
+  await box.evaluate(el=>{
+    const tray=document.createElement('div');
+    tray.setAttribute('data-composer-attachments','');
+    tray.style.height='285px';
+    el.prepend(tray);
+  });
+  await page.waitForTimeout(300);
+  const r=await box.boundingBox();
+  assert.ok(r.y+r.height<=620,JSON.stringify(r));
+  await box.locator('[data-composer-attachments]').evaluate(el=>el.remove());
+  await page.locator(heatPanel).waitFor({state:'visible',timeout:2500});
 });

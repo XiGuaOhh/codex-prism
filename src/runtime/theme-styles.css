@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.2. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
@@ -664,6 +665,8 @@ html[data-codex-os="linux"][data-codex-prism-enabled="1"] {
 }
 
 /* Let the native image viewer own the close target above the title bar. */
-body:has(:is([data-testid="image-preview-dismiss-area"],[data-image-preview-toolbar],[data-image-preview-navigation]):not([hidden],[hidden] *,[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"] *)) #codex-prism-dock-host {
+body:has(:is([data-image-preview-toolbar],[data-image-preview-navigation],[data-testid="image-preview-dismiss-area"]):not(
+  [hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"],
+    :is([hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"]) *)) #codex-prism-dock-host {
   --cp-preview-trigger-display:none;
 }
