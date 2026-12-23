@@ -205,8 +205,11 @@ html[data-codex-prism-enabled="1"]:is([data-codex-prism-glow="1"],[data-codex-pr
 }
 .cp-wp-dim { position:absolute; inset:0; background:var(--cp-bg); opacity:var(--codex-prism-dim); }
 html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
-  /* Keep an opaque theme surface beneath the composited wallpaper. */
-  background-color:var(--cp-bg)!important;
+  /* Codex copies theme attributes and stylesheets into transparent comment
+     windows. Only the document that owns the wallpaper needs an opaque base. */
+  &:has(> body > #codex-prism-wallpaper-layer) {
+    background-color:var(--cp-bg)!important;
+  }
   --cp-panel:color-mix(in srgb,var(--cp-card) calc(var(--codex-prism-panel-alpha)*100%),transparent);
   --cp-bubble:color-mix(in srgb,color-mix(in srgb,var(--cp-tint) 16%,var(--cp-card)) calc(var(--codex-prism-bubble-alpha)*100%),transparent);
   & body, & #root { background:transparent!important; }

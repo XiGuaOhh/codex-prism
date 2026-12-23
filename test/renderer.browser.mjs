@@ -4685,3 +4685,32 @@ test('Image preview close control receives clicks over the Prism trigger',async 
     assert.deepEqual(result,[true,true,true],marker);
   }
 });
+
+test('Browser comment overlays stay transparent when they inherit wallpaper styles',async t=>{
+  const page=await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}});
+  await page.waitForSelector('#codex-prism-wallpaper-layer',{state:'attached'});
+  for(const themeMode of ['dark','light']){
+    await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),
+      normalizeConfig({themeMode,wallpaper:{enabled:true,scene:'aurora'}}));
+    const colors=await page.evaluate(()=>{
+      // Codex mirrors the host theme and styles into a transparent comment
+      // window, but the wallpaper element stays in the original document.
+      const frame=document.createElement('iframe');
+      document.body.append(frame);
+      const overlay=frame.contentDocument;
+      for(const attr of document.documentElement.attributes)
+        overlay.documentElement.setAttribute(attr.name,attr.value);
+      overlay.documentElement.classList.add('compact-window');
+      overlay.documentElement.style.background='transparent';
+      overlay.body.style.background='transparent';
+      for(const style of document.head.querySelectorAll('style'))
+        overlay.head.append(overlay.importNode(style,true));
+      const host=getComputedStyle(document.documentElement).backgroundColor;
+      const popup=frame.contentWindow.getComputedStyle(overlay.documentElement).backgroundColor;
+      frame.remove();
+      return {host,popup};
+    });
+    assert.notEqual(colors.host,'rgba(0, 0, 0, 0)');
+    assert.equal(colors.popup,'rgba(0, 0, 0, 0)');
+  }
+});
