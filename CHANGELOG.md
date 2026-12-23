@@ -1,5 +1,26 @@
 # 更新日志 · Changelog
 
+## [v0.4.3](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.3) · 2026-12-23
+
+### Windows 更新后重连与界面修复
+
+- **Windows 完整升级**　修复 Codex 更新后端口文件缺失或过期，导致 Prism 无法接入的问题。优先读取原文件，必要时只尝试同一用户和会话中身份已核实的官方主进程。无法确认唯一端点时停止接入，不改写官方文件。[#19](https://github.com/XiGuaOhh/codex-prism/issues/19)
+- **输入区**　用量条随输入框布局变化重新定位。单行文字与用量条争用空间时暂时收起用量条。首页附件把输入框挤出窗口时，热力图会让出空间，空间恢复后重新显示。[#12](https://github.com/XiGuaOhh/codex-prism/issues/12)
+- **内置浏览器**　开启壁纸后，网页标记层保持透明。感谢 [@Y-hia](https://github.com/Y-hia) 贡献 [#17](https://github.com/XiGuaOhh/codex-prism/pull/17)。
+- **图片预览**　预览期间暂时隐藏 Prism 悬浮入口，避免挡住关闭按钮。感谢 [@jjj-n](https://github.com/jjj-n) 贡献 [#18](https://github.com/XiGuaOhh/codex-prism/pull/18)。
+
+**升级方式**　只需界面修复时，v0.2.0 至 v0.4.2 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**。若更新 Codex 后美化消失，请下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.3/Codex-Prism-v0.4.3-Windows.zip)，解压到长期保留的目录，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。无需卸载，保留设置与图库。[Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.3/Codex-Prism-v0.4.3-Linux.tar.gz) 解压后运行 `node bin/codex-prism.mjs install`。
+
+### Windows reconnection and UI fixes
+
+- Windows can recover from a missing or stale port file after a Codex update. The fallback requires a single verified desktop endpoint for the current user and session. It leaves the original file untouched.
+- Usage stats move or collapse to avoid covering the editor. The home heatmap makes room for attachments and the send controls.
+- Browser annotations stay transparent with wallpaper enabled. Image previews keep the close button accessible. Thanks to @Y-hia and @jjj-n.
+
+**Upgrade**　Use the signed live UI update for the interface fixes on v0.2.0 through v0.4.2. Windows reconnection requires the full ZIP and `npm.cmd run install:codex`.
+
+[中文安装说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.4.3/README.zh-CN.md) · [Setup](https://github.com/XiGuaOhh/codex-prism/blob/v0.4.3/README.md) · [SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.3/SHA256SUMS.txt) · [Compare](https://github.com/XiGuaOhh/codex-prism/compare/v0.4.2...v0.4.3)
+
 ## [v0.4.2](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.2) · 2026-12-21
 
 ### 顶部菜单与输入光标修复
