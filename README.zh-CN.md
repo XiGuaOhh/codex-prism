@@ -19,6 +19,12 @@
 
 ---
 
+## 平台支持
+
+本仓库提供 Windows 和 Linux 版 Codex Desktop 的安装包，暂不支持 Claude Desktop。
+
+**macOS**　请查看 YZLSHAKE 独立维护的 [Mac 社区版](https://github.com/YZLSHAKE/codex-prism-mac/blob/main/README.zh-CN.md)（Apple Silicon，macOS 13 及以上）。请使用[社区版发布页](https://github.com/YZLSHAKE/codex-prism-mac/releases)的安装包和该版本内置的更新功能。两个项目的热更新包不能混用。
+
 ## Linux 快速安装
 
 [下载 Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.3/Codex-Prism-v0.4.3-Linux.tar.gz) · [SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.3/SHA256SUMS.txt)

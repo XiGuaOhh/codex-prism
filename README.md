@@ -19,6 +19,12 @@
 
 ---
 
+## Platform support
+
+This repository ships packages for Codex Desktop on Windows and Linux. Claude Desktop is currently unsupported.
+
+**macOS**　See the [community Mac port](https://github.com/YZLSHAKE/codex-prism-mac) maintained independently by YZLSHAKE for Apple Silicon on macOS 13 or later. Use its [releases](https://github.com/YZLSHAKE/codex-prism-mac/releases) and built-in updater. The two projects use separate UI update packages.
+
 ## Linux quick start
 
 [Download the Linux archive](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.3/Codex-Prism-v0.4.3-Linux.tar.gz) · [SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.3/SHA256SUMS.txt)
