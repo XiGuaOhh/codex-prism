@@ -17,13 +17,65 @@ function mountMascotCompanion() {
   const camps = { cat: 'gemini', clawd: 'claude', whale: 'deepseek', dragon: 'gpt' };
   // A queued instruction sits on a composer rail. Once accepted, it can
   // appear as the last user bubble in the live turn. Move only the pet stage.
+  let messageRoot, messageTurn, messageAnchor, messageFrame=0, messagesDirty=false;
   let rails=[], bubble=null;
   const watched=new Set();
-  const messageSize=new ResizeObserver(placeAboveMessages);
+  const messageSize=new ResizeObserver(schedulePlacement);
+  const messageMove=new MutationObserver(schedulePlacement);
+  function containsMessage(nodes){
+    const marker='[data-composer-rail],[data-user-message-bubble]';
+    for(const node of nodes)if(node.nodeType===1 &&
+        (node.matches(marker) || (node.firstElementChild && node.querySelector(marker))))return true;
+    return false;
+  }
+  const messageTree=new MutationObserver(changes=>{
+    // Check changed subtrees only. Streaming text leaves the cached bubble valid.
+    for(const change of changes){
+      if(change.type==='attributes' || containsMessage(change.addedNodes) || containsMessage(change.removedNodes)){
+        messagesDirty=true;
+        schedulePlacement();
+        break;
+      }
+    }
+  });
+  function schedulePlacement(){
+    if(!messageFrame && (messagesDirty || watched.size))messageFrame=requestAnimationFrame(placeAboveMessages);
+  }
+  function clearPlacement(){
+    cancelAnimationFrame(messageFrame);
+    messageFrame=0;messagesDirty=false;
+    messageTree.disconnect();
+    messageMove.disconnect();
+    messageSize.disconnect();
+    watched.clear();
+    messageRoot=messageTurn=messageAnchor=bubble=null;
+    rails=[];
+    stage?.style.removeProperty('top');
+    stage?.style.removeProperty('visibility');
+  }
+  function refreshMessages(){
+    messagesDirty=false;
+    rails=messageRoot.querySelectorAll('[data-composer-rail]:not([data-composer-rail-placement="below"])');
+    const prompts=messageTurn?.querySelectorAll('[data-user-message-bubble]');
+    bubble=prompts?.[prompts.length-1] || null;
+    const next=new Set(rails);
+    if(bubble){next.add(messageTurn);next.add(bubble);}
+    if(next.size){next.add(messageRoot);next.add(anchor);}
+    messageMove.disconnect();
+    for(const el of watched)if(!next.has(el)){messageSize.unobserve(el);watched.delete(el);}
+    for(const el of next){
+      if(!watched.has(el)){messageSize.observe(el);watched.add(el);}
+      // A transform can move the turn without delivering a resize.
+      messageMove.observe(el,{attributes:true,attributeFilter:['style','class','hidden','inert','aria-hidden']});
+    }
+  }
   function placeAboveMessages(){
+    messageFrame=0;
     if(!stage || !anchor?.isConnected)return;
+    if(messagesDirty)refreshMessages();
     if(!rails.length && !bubble){
       stage.style.removeProperty('top');
+      stage.style.removeProperty('visibility');
       return;
     }
     const base=anchor.getBoundingClientRect(), zoom=anchor.currentCSSZoom || 1;
@@ -40,25 +92,30 @@ function mountMascotCompanion() {
     }
     for(let i=rails.length-1;i>=0;i--)avoid(rails[i]);
     if(bubble)avoid(bubble);
-    const top=bottom===home ? '' : Math.floor((bottom-base.top)/zoom-stage.offsetHeight)+'px';
+    // Keep the rig mounted and the text clear until the stage fits again.
+    const height=bottom===home ? 0 : stage.offsetHeight;
+    const visibility=height && bottom<height*zoom ? 'hidden' : '';
+    const top=visibility || bottom===home ? '' : Math.floor((bottom-base.top)/zoom-height)+'px';
     if(stage.style.top!==top)stage.style.top=top;
+    if(stage.style.visibility!==visibility)stage.style.visibility=visibility;
   }
   function followMessages(turn){
     const scope=anchor.closest('[data-codex-composer-root],[data-thread-composer-backdrop],[data-thread-find-composer]') || anchor;
-    rails=scope.querySelectorAll('[data-composer-rail]:not([data-composer-rail-placement="below"])');
-    const prompts=turn?.querySelectorAll('[data-user-message-bubble]');
-    bubble=prompts?.[prompts.length-1] || null;
-    const next=new Set(rails);
-    if(bubble){next.add(turn);next.add(bubble);}
-    if(next.size){next.add(scope);next.add(anchor);}
-    for(const el of watched)if(!next.has(el)){messageSize.unobserve(el);watched.delete(el);}
-    for(const el of next)if(!watched.has(el)){messageSize.observe(el);watched.add(el);}
-    placeAboveMessages();
+    if(messageAnchor===anchor && messageRoot===scope && messageTurn===turn)return;
+    messageTree.disconnect();
+    messageAnchor=anchor;messageRoot=scope;messageTurn=turn;
+    const options={childList:true,subtree:true,attributeFilter:['data-composer-rail','data-composer-rail-placement','data-user-message-bubble']};
+    messageTree.observe(scope,options);
+    if(turn)messageTree.observe(turn,options);
+    messagesDirty=true;
+    schedulePlacement();
   }
+  listen(win,'resize',schedulePlacement);
+  for(const event of ['transitionend','animationend'])listen(doc,event,ev=>{
+    if(watched.has(ev.target))schedulePlacement();
+  },{capture:true});
   function release() {
-    messageSize.disconnect();
-    watched.clear();
-    rails=[];bubble=null;
+    clearPlacement();
     cancelAnimationFrame(placementFrame);
     clearTimeout(previewTimer);
     preview=null; live='idle';station='';
@@ -109,7 +166,7 @@ function mountMascotCompanion() {
   let idle=false, scrolling=false;
   function scrollHold(value){
     scrolling=value;
-    if(!value && bubble)placeAboveMessages();
+    if(!value && bubble)schedulePlacement();
     if(!rig || stage.hasAttribute('data-cp-scroll-hold')===value)return;
     setAttr(stage,'data-cp-scroll-hold',value?'':null);
     rig.scrollHold(value);

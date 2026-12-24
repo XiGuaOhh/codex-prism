@@ -2456,7 +2456,7 @@ test('Pets stand above the active composer rail as steering messages wrap and co
   assert.ok(await stage.evaluate(n=>n===originalStage));
 });
 
-test('Pets clear a steering bubble at the foot of the live turn and return once it moves away',async t=>{
+async function steeringFixture(t){
   const page=await fixture(t,workSettings);
   page.setDefaultTimeout(3000);
   await runningTab(page,'local',turnA,'Working');
@@ -2469,14 +2469,76 @@ test('Pets clear a steering bubble at the foot of the live turn and return once 
   });
   const check=()=>page.waitForFunction(()=>{
     const stage=document.getElementById('codex-prism-mascot-host').getBoundingClientRect();
-    const bubble=document.querySelector('[data-user-message-bubble]').getBoundingClientRect();
+    const bubble=[...document.querySelectorAll('[data-user-message-bubble]')].at(-1).getBoundingClientRect();
     return bubble.top-stage.bottom>=2 && bubble.top-stage.bottom<12;
   });
   await check();
   await page.locator('[data-user-message-bubble]').evaluate(n=>n.style.height='128px');
   await check();
+  const home=()=>page.waitForFunction(()=>{
+    const style=getComputedStyle(document.getElementById('codex-prism-mascot-host'));
+    return style.visibility==='visible' && style.top==='-75px';
+  });
+  return {page,check,home};
+}
+
+test('Pets clear a steering bubble at the foot of the live turn and return once it moves away',async t=>{
+  const {page,home}=await steeringFixture(t);
   await page.locator('article').evaluate(n=>n.insertAdjacentHTML('beforeend','<div style="height:110px">Reply</div>'));
-  await page.waitForFunction(()=>getComputedStyle(document.getElementById('codex-prism-mascot-host')).top==='-75px');
+  await home();
+});
+
+test('Pets yield when a steering bubble leaves no room and return when it shrinks',async t=>{
+  const {page,check}=await steeringFixture(t);
+  const stage=page.locator('#codex-prism-mascot-host');
+  const bubble=page.locator('[data-user-message-bubble]');
+  const editor=page.locator('[data-composer-surface-variant]');
+  const before=await editor.boundingBox();
+  await bubble.evaluate(n=>n.style.height='1150px');
+  await stage.waitFor({state:'hidden'});
+  assert.equal(await stage.count(),1);
+  assert.deepEqual(await editor.boundingBox(),before);
+  await bubble.evaluate(n=>n.style.height='128px');
+  await stage.waitFor({state:'visible'});
+  await check();
+});
+
+test('Pets return home when a steering turn moves without resizing',async t=>{
+  const {page,check,home}=await steeringFixture(t);
+  const turn=page.locator('[data-turn-transcript]');
+  await turn.evaluate(n=>n.style.transform='translateY(-180px)');
+  await home();
+  await turn.evaluate(n=>n.style.transform='');
+  await check();
+});
+
+test('Streaming activity reuses the steering bubble until a newer message arrives',async t=>{
+  const {page,check}=await steeringFixture(t);
+  const counts=await page.evaluate(async()=>{
+    const turn=document.querySelector('[data-turn-transcript]');
+    const slot=turn.querySelector('[data-activity-text-slot]');
+    const bubble=turn.querySelector('[data-user-message-bubble]');
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    await frame();await frame();
+    const query=turn.querySelectorAll,rect=bubble.getBoundingClientRect;
+    let scans=0,reads=0;
+    turn.querySelectorAll=function(selector){
+      if(selector==='[data-user-message-bubble]')scans++;
+      return query.call(this,selector);
+    };
+    bubble.getBoundingClientRect=function(){reads++;return rect.call(this);};
+    for(let i=0;i<10;i++){
+      slot.textContent='Working '+i;
+      await frame();await frame();
+    }
+    return {scans,reads};
+  });
+  assert.deepEqual(counts,{scans:0,reads:0});
+  const turn=page.locator('[data-turn-transcript]');
+  await turn.evaluate(n=>n.insertAdjacentHTML('beforeend','<div data-user-message-bubble style="height:80px">Next</div>'));
+  await check();
+  await turn.evaluate(n=>n.lastElementChild.remove());
+  await check();
 });
 
 test('draft controls keep the current task running until its final response',async t=>{
