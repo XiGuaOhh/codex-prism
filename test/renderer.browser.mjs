@@ -4879,3 +4879,24 @@ test('Split thread ripples follow the chat column and drift after pointer activi
   await hostPatch(page,{...cfg,ripple:'home'});
   await page.waitForSelector('.cp-runes',{state:'detached',timeout:2000});
 });
+
+test('Warm message bubbles keep native Markdown readable across theme changes',async t=>{
+  const markup=splitThread.replace('</style>',`
+    :root { --color-text-user-message:#102b50 }
+    [data-markdown-text-tone="user-message"],.text-user-message { color:var(--color-text-user-message) }
+    a {color:#378ade}
+    </style>`).replace('>Sample</div>',`><div data-markdown-text-tone="user-message">Sample
+      <a href="#">Link</a><span class="text-user-message">Reference</span>
+    </div></div>`);
+  const cfg={themeMode:'dark',darkPalette:'warm',accent:'amber',bubbleStyle:'prism'};
+  const page=await fixture(t,cfg,markup);
+  const colors=()=>page.locator('[data-markdown-text-tone],.text-user-message,[data-user-message-bubble] a').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).color));
+  const check=async ink=>assert.deepEqual(await colors(),[ink,'rgb(55, 138, 222)',ink]);
+  await check('rgb(245, 240, 230)');
+  await hostPatch(page,{...cfg,themeMode:'light',bubbleStyle:'aura',wallpaper:{enabled:true,scene:'aurora'}});
+  await check('rgb(25, 34, 55)');
+  await hostPatch(page,{...cfg,bubbleStyle:'classic'});
+  await check('rgb(16, 43, 80)');
+  await hostPatch(page,{...cfg,enabled:false});
+  await check('rgb(16, 43, 80)');
+});
