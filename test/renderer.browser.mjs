@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.2. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.1. */
@@ -2419,6 +2420,65 @@ test('the island, a single perimeter sweep and workbench use live evidence and s
   await page.waitForSelector('#codex-prism-task-island',{state:'detached',timeout:3600});
   assert.equal(await page.locator('.cp-task-flow').count(),0);
 });
+test('Pets stand above the active composer rail as steering messages wrap and collapse',async t=>{
+  const page=await fixture(t,{motionLevel:'off',mascot:{enabled:true,group:'pair',size:'sm'}});
+  page.setDefaultTimeout(3000);
+  const stage=page.locator('#codex-prism-mascot-host');
+  await stage.waitFor();
+  await page.evaluate(()=>{
+    const host=document.querySelector('#codex-prism-mascot-host');
+    window.originalStage=host;
+    const anchor=host.parentElement;
+    const root=anchor.parentElement;
+    root.dataset.codexComposerRoot='';
+    root.style.zoom='1.25';
+    anchor.insertAdjacentHTML('beforebegin','<div data-composer-rail data-composer-rail-placement="above" style="margin-bottom:-6px"><div data-composer-rail-item style="height:42px">Steer</div></div>');
+  });
+  const rail=page.locator('[data-composer-rail]');
+  const clear=()=>page.waitForFunction(()=>{
+    const pets=document.getElementById('codex-prism-mascot-host').getBoundingClientRect();
+    const area=document.querySelector('[data-composer-rail]').getBoundingClientRect();
+    return area.top-pets.bottom>=2 && area.top-pets.bottom<12;
+  });
+  await clear();
+  assert.equal(await stage.locator('[data-mascot-id]').count(),2);
+  await rail.locator('[data-composer-rail-item]').evaluate(n=>n.style.height='112px');
+  await clear();
+  await rail.locator('[data-composer-rail-item]').evaluate(n=>n.style.height='32px');
+  await clear();
+  const home=()=>page.waitForFunction(()=>getComputedStyle(originalStage).top==='-75px');
+  await rail.evaluate(n=>n.dataset.composerRailPlacement='below');
+  await home();
+  await rail.evaluate(n=>n.dataset.composerRailPlacement='above');
+  await clear();
+  await rail.evaluate(n=>n.remove());
+  await home();
+  assert.ok(await stage.evaluate(n=>n===originalStage));
+});
+
+test('Pets clear a steering bubble at the foot of the live turn and return once it moves away',async t=>{
+  const page=await fixture(t,workSettings);
+  page.setDefaultTimeout(3000);
+  await runningTab(page,'local',turnA,'Working');
+  await untilTask(page,'working');
+  await page.evaluate(()=>{
+    const turn=document.querySelector('[data-turn-transcript]');
+    const surface=document.querySelector('[data-composer-surface-variant]').getBoundingClientRect();
+    turn.style.cssText='position:fixed;right:'+(innerWidth-surface.right)+'px;bottom:'+(innerHeight-surface.top+7)+'px;width:300px';
+    turn.insertAdjacentHTML('beforeend','<div data-user-message-bubble style="height:48px">Steer</div>');
+  });
+  const check=()=>page.waitForFunction(()=>{
+    const stage=document.getElementById('codex-prism-mascot-host').getBoundingClientRect();
+    const bubble=document.querySelector('[data-user-message-bubble]').getBoundingClientRect();
+    return bubble.top-stage.bottom>=2 && bubble.top-stage.bottom<12;
+  });
+  await check();
+  await page.locator('[data-user-message-bubble]').evaluate(n=>n.style.height='128px');
+  await check();
+  await page.locator('article').evaluate(n=>n.insertAdjacentHTML('beforeend','<div style="height:110px">Reply</div>'));
+  await page.waitForFunction(()=>getComputedStyle(document.getElementById('codex-prism-mascot-host')).top==='-75px');
+});
+
 test('draft controls keep the current task running until its final response',async t=>{
   const page=await fixture(t,workSettings);
   const island=page.locator('#codex-prism-task-island');
