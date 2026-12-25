@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-25 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.2. */
@@ -3372,23 +3373,57 @@ test('standalone theme picker produces four offline imports without the daemon, 
   assert.deepEqual(traffic,[]);
 });
 
-test('a high-rate local import caps presentation while reading and returns to the same decoder on interaction',async t=>{
+for(const [condition,fps] of [
+  ['follows the delivered frame rate',null],
+  ['caps presentation for steady 60 fps input',60],
+  ['keeps native playback when delivery drops to 20 fps',20],
+])test('a high-rate local import '+condition,async t=>{
   const settings=normalizeConfig({mascot:{enabled:false},onDemand:false,
     wallpaper:{enabled:true,file:'local.mp4',name:'local.mp4',mime:'video/mp4'}});
   const page=await fixture(t,settings);
   // Reuse the known 60 fps fixture as an ordinary import, with no companion rendition.
   await transferWallpaper({evaluate:expression=>page.evaluate(expression)},normalizeConfig({wallpaper:{...SPECTRUM,enabled:true}}));
   await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,true),settings);
-  const video=page.locator('video.cp-wp-media');
-  await page.waitForFunction(()=>document.querySelector('video')?.currentTime>.1,null,{timeout:5000});
-  const src=await video.evaluate(v=>v.src);
+  const video=await page.locator('video.cp-wp-media').elementHandle({timeout:5000});
+  await page.waitForFunction(v=>v.currentTime>.1,video,{timeout:5000});
   await page.mouse.move(400,460);
-  const canvas=page.locator('canvas.cp-reading-frame');
-  await canvas.waitFor({state:'visible',timeout:7500});
-  assert.equal(await video.evaluate(v=>v.playbackRate),1);
+  const src=await video.evaluate((v,fps)=>{
+    // Keep real decoding and frame callbacks. Only the two fixed-rate cases
+    // substitute media timestamps for the initial ten-frame reading probe.
+    const request=v.requestVideoFrameCallback.bind(v);
+    let first,count=0;
+    v.requestVideoFrameCallback=callback=>request((now,frame)=>{
+      const mediaTime=fps ? count/fps : frame.mediaTime;
+      if(!count || mediaTime<first){first=mediaTime;count=0;}
+      const last=++count===10;
+      if(last)delete v.requestVideoFrameCallback;
+      callback(now,fps ? {...frame,mediaTime} : frame);
+      if(!last)return;
+      // Snapshot the decision before a later slow canvas copy can trigger a bailout.
+      const canvas=document.querySelector('canvas.cp-reading-frame');
+      v.readingSample={
+        span:mediaTime-first,capped:!!canvas,
+        visible:(canvas || v).checkVisibility({checkOpacity:true,checkVisibilityCSS:true}),
+        opacity:v.style.opacity,paused:v.paused,rate:v.playbackRate,time:v.currentTime,
+      };
+    });
+    return v.src;
+  },fps);
+  const probe=await page.waitForFunction(v=>v.readingSample,video,{timeout:7500});
+  const sample=await probe.jsonValue();
+  const shouldCap=fps===null ? sample.span<=9/38 : fps===60;
+  if(fps===null)t.diagnostic('Delivered '+(9/sample.span).toFixed(1)+' fps over the reading probe');
+  assert.equal(sample.capped,shouldCap);
+  assert.equal(sample.visible,true);
+  assert.equal(sample.opacity,shouldCap ? '0' : '');
+  assert.equal(sample.paused,false);
+  assert.equal(sample.rate,1);
   await page.mouse.move(460,430);
-  assert.equal(await canvas.count(),0);
-  assert.deepEqual(await video.evaluate(v=>[v.src,v.paused,v.style.opacity]),[src,false,'']);
+  assert.equal(await page.locator('canvas.cp-reading-frame').count(),0);
+  await page.waitForFunction(v=>v.currentTime!==v.readingSample.time,video,{timeout:3000});
+  assert.deepEqual(await video.evaluate(v=>[
+    v===document.querySelector('video.cp-wp-media'),v.src,v.paused,v.style.opacity,v.playbackRate,
+  ]),[true,src,false,'',1]);
 });
 
 test('30 fps imports stay on the original presentation surface',async t=>{
