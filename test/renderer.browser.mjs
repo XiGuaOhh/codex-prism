@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-26 by jayjay9191. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-25 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
@@ -3970,7 +3971,7 @@ test('v0.2.0 host accepts updated UI sources, keeps choices through sync, rollba
   const cfg=normalizeConfig({language:'zh-CN',themeMode:'dark',motionLevel:'off',
     mascot:{species:'dragon',group:'solo',enabled:true,winter:true}});
   const legacy=structuredClone(cfg);
-  for(const k of ['dotBackground','immersiveTitle','titleStyle','contextCapsule','cacheHitRate','outputTps','cacheScope'])delete legacy[k];
+  for(const k of ['dotBackground','immersiveTitle','titleStyle','contextCapsule','cacheHitRate','outputTps','cacheScope','hideNativeRing'])delete legacy[k];
   for(const k of ['customTeam','lineup','winterPets','snow'])delete legacy.mascot[k];
   // CI can supply an unpacked v0.2.0 ZIP. A plain checkout exercises the
   // same renderer entry points without the newer settings.
