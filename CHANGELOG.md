@@ -1,5 +1,27 @@
 # 更新日志 · Changelog
 
+## [v0.4.7](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.7) · 2026-12-27
+
+### 调整壁纸参数时保持滚动位置
+
+- 壁纸页显示 Wallpaper Engine 卡片时，拖动滑块或用方向键微调，面板都会停在原来的位置。可以连续调整底色遮罩、景深模糊、面板浓度、气泡浓度和对话蒙版。
+- 再次点击「壁纸」页签仍可回到顶部。
+
+感谢 [@jayjay9191](https://github.com/XiGuaOhh/codex-prism/pull/23) 修复滚动跳动并补充回归测试，感谢 [@jjj-n](https://github.com/XiGuaOhh/codex-prism/pull/22) 为高帧率视频导入补充限帧与原生播放测试。本次未改动视频播放逻辑。
+
+**更新方式**　v0.2.0 至 v0.4.6 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，按提示应用即可，无需重装。
+
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.7/Codex-Prism-v0.4.7-Windows.zip) · [Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.7/Codex-Prism-v0.4.7-Linux.tar.gz)
+
+### Wallpaper sliders keep your place in the gallery
+
+- When the Wallpaper Engine card is present, the gallery stays in place as you drag a slider or use the arrow keys. You can adjust tint, blur, panel opacity, bubble opacity and the chat mask in succession.
+- Click the Gallery tab again to return to the top.
+
+Thanks to [@jayjay9191](https://github.com/XiGuaOhh/codex-prism/pull/23) for the scroll fix and regression test, and to [@jjj-n](https://github.com/XiGuaOhh/codex-prism/pull/22) for covering both capped and native playback of high-frame-rate video imports. Video playback behavior is unchanged.
+
+**Update**　On v0.2.0 through v0.4.6, use **Alt + Shift + P → System → Live UI updates → Check for updates**. No reinstall is needed.
+
 ## [v0.4.6](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.6) · 2026-12-25
 
 ### 桌宠自动避让追加指令
