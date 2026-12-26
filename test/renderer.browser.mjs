@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-26 by jayjay9191. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.2. */
@@ -4496,6 +4497,28 @@ test('Wallpaper Engine fits portrait videos on wide screens and releases the bac
   await page.waitForSelector('.we-video-backdrop');
   await page.evaluate(()=>window.__codexPrismEngineMedia.clean());
   assert.equal(await page.locator('.we-video-backdrop,.we-gallery-video').count(),0);
+});
+
+test('Wallpaper Engine keeps the gallery scroll position after a slider change',async t=>{
+  const {controls}=await import('../src/daemon/wallpaper-engine/renderer.mjs');
+  const page=await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}});
+  page.setDefaultTimeout(4000);
+  await page.setViewportSize({width:1080,height:650});
+  await page.evaluate('('+controls.toString()+')({uid:"1",on:false,mode:"eco",audible:false},[{id:"1",kind:"web",title:"Lake",audio:false}])');
+  await page.keyboard.press('Alt+Shift+p');
+  const tab=page.locator('[data-tab=wallpaper]'),main=page.locator('.dock-main');
+  await tab.click();
+  await page.locator('#prism-wallpaper-engine').waitFor();
+  const top=()=>main.evaluate(m=>m.scrollTop);
+  const slider=page.locator('input[data-focus=convOverlay]');
+  await main.evaluate(m=>{m.scrollTop=m.scrollHeight;});
+  const before=await top(),value=await slider.inputValue();
+  assert.ok(before>0);
+  await slider.press('ArrowRight');
+  assert.notEqual(await slider.inputValue(),value);
+  assert.equal(await top(),before);
+  await tab.click();
+  assert.equal(await top(),0);
 });
 
 test('Wallpaper Engine labels Web previews, shows only the cover and cleans up when disabled',async t=>{
