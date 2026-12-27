@@ -1,3 +1,5 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · 2026-12-14
@@ -179,10 +181,33 @@ function mountMascotCompanion() {
     setAttr(stage,'data-cp-resting',hold?'':null);
     rig.rest(hold);
   }
+  function attachStage(){
+    // Preserve the bottom only for readers already following the last turn.
+    const rail=anchor.closest('[data-thread-scroll-footer]')?.closest('[data-app-action-timeline-scroll]');
+    const pinned=rail?.clientHeight>0 &&
+      rail.scrollHeight-rail.clientHeight-rail.scrollTop<=1;
+    anchor.append(stage);
+    if(pinned && rail.scrollHeight-rail.clientHeight-rail.scrollTop>1) rail.scrollTop=rail.scrollHeight;
+  }
   function apply(composer, task, activity, demo=false, turn=null) {
     const pet = config.mascot;
     const target = composer?.parentElement;
     if (!config.enabled || !pet.enabled || !target) return release();
+    // The same pet can move with a cached conversation. Keep its canvases,
+    // animation state and resize observer, but never reuse message observers.
+    if (config.performanceMode && anchor!==target && rig && stage?.isConnected &&
+        sleepOnIdle===pet.sleepOnIdle && !stage.contains(target)) {
+      const needsPosition=getComputedStyle(target).position==='static';
+      clearPlacement();
+      cancelAnimationFrame(placementFrame);
+      clearTimeout(previewTimer);
+      preview=null;
+      anchor.removeAttribute('data-cp-stage-parent');
+      stage.removeAttribute('data-cp-placing');
+      anchor=target;
+      if(needsPosition) anchor.setAttribute('data-cp-stage-parent','');
+      attachStage();
+    }
     if (anchor !== target || sleepOnIdle !== pet.sleepOnIdle || !stage?.isConnected) {
       release();
       anchor = target;
@@ -197,12 +222,7 @@ function mountMascotCompanion() {
         placementFrame=requestAnimationFrame(()=>stage.removeAttribute('data-cp-placing'));
       });
       if (getComputedStyle(anchor).position === 'static') anchor.setAttribute('data-cp-stage-parent', '');
-      // Preserve the bottom only for readers already following the last turn.
-      const rail=anchor.closest('[data-thread-scroll-footer]')?.closest('[data-app-action-timeline-scroll]');
-      const pinned=rail?.clientHeight>0 &&
-        rail.scrollHeight-rail.clientHeight-rail.scrollTop<=1;
-      anchor.append(stage);
-      if(pinned && rail.scrollHeight-rail.clientHeight-rail.scrollTop>1) rail.scrollTop=rail.scrollHeight;
+      attachStage();
     }
     followMessages(turn);
     const nextTask=moving() && pet.taskReactions ? task : 'idle';
