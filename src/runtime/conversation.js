@@ -1,3 +1,5 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
@@ -378,8 +380,8 @@ function mountConversation() {
     const main = next?.closest('[data-app-shell-main-surface],main') || next?.closest('[data-app-shell-main-pane]');
     const same = next && composer === next;
     // Read native task controls while the new page's layout is clean, before
-    // removing the old optical layers. Never reuse the previous page's turn.
-    const incoming=!same && next && config.performanceMode ? tasks.read(next,main,null) : null;
+    // removing the old optical layers. Long chats use the synced tail below.
+    const incoming=!same && next && config.performanceMode && !config.longChat ? tasks.read(next,main,null) : null;
     pendingScan=false;
     if (composer !== next) { endTyping(); endScroll(); releaseRim(); composer = next; rimDirty=true;pickerOpen=false; }
     if (pane !== main) { releaseSky(); pane = main; }
@@ -430,7 +432,9 @@ function mountConversation() {
     switchFrame=requestAnimationFrame(()=>{
       switchFrame=0;
       if(disposed || sleeping)return;
-      scheduleScan();
+      // A wheel event can arrive between frames while the old composer is
+      // still connected but hidden. Commit the switch even during scrolling.
+      rescanId=requestAnimationFrame(scan);
       dock?.schedulePosition();
     });
   }

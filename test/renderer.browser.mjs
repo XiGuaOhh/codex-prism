@@ -1,4 +1,6 @@
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-26 by jayjay9191. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-25 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-24 by jjj-n. */
@@ -2180,6 +2182,28 @@ test('lightweight switches retain the clock text and reuse one pet across cached
   await untilTask(page,'testing');
   assert.ok(await page.evaluate(()=>!!window.firstPet && window.firstPet.closest('main')?.id==='second'));
   assert.equal(await page.locator('#codex-prism-mascot-host').count(),1);
+});
+
+test('lightweight switches update the task and pet during continuous sidebar scrolling',async t=>{
+  const page=await fixture(t,{...workSettings,performanceMode:true,freezeOnScroll:true});
+  await runningTab(page,'first','turn-a','正在编辑');
+  await untilTask(page,'editing');
+  await page.evaluate(()=>{
+    const a=document.querySelector('main'), b=a.cloneNode(true);
+    b.id='second';
+    b.querySelector('#codex-prism-mascot-host')?.remove();
+    b.querySelector('[data-activity-text-slot]').textContent='正在测试';
+    b.querySelector('[data-content-search-turn-key]').dataset.contentSearchTurnKey='turn-b';
+    const nav=document.querySelector('aside');
+    nav.setAttribute('data-app-action-sidebar-scroll','');
+    a.after(b); a.hidden=true; a.dataset.appShellActivePage='false';
+    nav.querySelector('div').dataset.appActionSidebarThreadId='local:second';
+    const scroll=()=>nav.dispatchEvent(new WheelEvent('wheel',{deltaY:15,bubbles:true}));
+    queueMicrotask(()=>{scroll();window.keepScrolling=setInterval(scroll,60);});
+  });
+  await untilTask(page,'testing');
+  assert.equal(await page.locator('#second #codex-prism-mascot-host').count(),1);
+  await page.evaluate(()=>clearInterval(window.keepScrolling));
 });
 
 test('task clock survives switching between running sessions and replacing the editor, resets on the next turn',async t=>{
@@ -5049,6 +5073,38 @@ test('Split thread reserves the last line only while pets are present',async t=>
   await hostPatch(page,{mascot:{enabled:true}});
   await page.waitForSelector('.cp-dual-stage');
   assert.equal(await rail.evaluate(el=>el.scrollTop),237);
+});
+
+test('lightweight pet moves keep cached split threads pinned only when already at the bottom',async t=>{
+  const page=await fixture(t,{performanceMode:true,mascot:{enabled:true}},splitThread);
+  await page.setViewportSize({width:1079,height:540});
+  await page.waitForSelector('.cp-dual-stage');
+  await page.evaluate(()=>{
+    const a=document.querySelector('main'),b=a.cloneNode(true);
+    b.querySelector('.cp-dual-stage')?.remove();
+    b.querySelector('[data-cp-stage-parent]')?.removeAttribute('data-cp-stage-parent');
+    a.id='first';b.id='second';a.after(b);
+    for(const n of [a,b]){
+      n.querySelector('[data-thread-user-message-navigation-content]').style.minHeight='1800px';
+      n.hidden=n===a;n.dataset.appShellActivePage=String(n===b);
+    }
+    const rail=b.querySelector('[data-app-action-timeline-scroll]');
+    rail.scrollTop=rail.scrollHeight;
+  });
+  await page.waitForSelector('#second .cp-dual-stage',{timeout:3000});
+  const position=()=>page.locator('main:visible [data-app-action-timeline-scroll]').evaluate(s=>({
+    top:s.scrollTop,bottom:s.scrollHeight-s.clientHeight-s.scrollTop,
+  }));
+  const pinned=await position();
+  assert.ok(pinned.top>0 && pinned.bottom<=1,JSON.stringify(pinned));
+  await page.evaluate(()=>{
+    for(const n of document.querySelectorAll('main')){
+      n.hidden=n.id==='second';n.dataset.appShellActivePage=String(!n.hidden);
+    }
+    document.querySelector('#first [data-app-action-timeline-scroll]').scrollTop=237;
+  });
+  await page.waitForSelector('#first .cp-dual-stage',{timeout:3000});
+  assert.equal((await position()).top,237);
 });
 
 test('Split thread ripples follow the chat column and drift after pointer activity settles',async t=>{
