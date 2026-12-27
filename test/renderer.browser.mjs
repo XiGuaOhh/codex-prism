@@ -2158,6 +2158,30 @@ test('a late transcript keeps the pending thread time and an explicit failure be
   assert.ok(Math.abs(await secondsInChip(page)-26)<5);
 });
 
+test('lightweight switches retain the clock text and reuse one pet across cached pages',async t=>{
+  const page=await fixture(t,{...workSettings,performanceMode:true});
+  await runningTab(page,'first','turn-a','正在编辑');
+  await untilTask(page,'editing');
+  await page.evaluate(()=>{
+    window.firstTick=document.querySelector('.cp-status-clock').firstChild;
+    window.firstPet=document.querySelector('#codex-prism-mascot-host');
+  });
+  await page.waitForFunction(()=>document.querySelector('.cp-status-clock').textContent!=='0:00',null,{timeout:3000});
+  assert.ok(await page.evaluate(()=>window.firstTick===document.querySelector('.cp-status-clock').firstChild));
+  await page.evaluate(()=>{
+    const a=document.querySelector('main'), b=a.cloneNode(true);
+    b.id='second';
+    b.querySelector('#codex-prism-mascot-host')?.remove();
+    b.querySelector('[data-activity-text-slot]').textContent='正在测试';
+    b.querySelector('[data-content-search-turn-key]').dataset.contentSearchTurnKey='turn-b';
+    a.after(b); a.hidden=true; a.dataset.appShellActivePage='false';
+    document.querySelector('aside div').dataset.appActionSidebarThreadId='local:second';
+  });
+  await untilTask(page,'testing');
+  assert.ok(await page.evaluate(()=>!!window.firstPet && window.firstPet.closest('main')?.id==='second'));
+  assert.equal(await page.locator('#codex-prism-mascot-host').count(),1);
+});
+
 test('task clock survives switching between running sessions and replacing the editor, resets on the next turn',async t=>{
   const page=await fixture(t,workSettings);
   await runningTab(page,'first','turn-a','正在编辑');

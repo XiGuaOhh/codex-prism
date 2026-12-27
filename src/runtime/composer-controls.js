@@ -343,7 +343,9 @@ function mountUsageCapsule(schedule) {
     if(renderMeter!==meter)endRelay();
     renderMeter=meter||null;
     const put=(field,value)=>{
-      if(field && field.textContent!==value)field.textContent=value;
+      if(!field || field.textContent===value)return;
+      if(field.childNodes.length===1 && field.firstChild.nodeType===3)field.firstChild.data=value;
+      else field.textContent=value;
     };
     put(fields.context,format(percent));
     put(fields.cache,format(displayed?.[config.cacheScope]?.rate));
@@ -590,7 +592,7 @@ function mountComposerControls(onPicker) {
     changes.observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-describedby','aria-label','aria-expanded','data-visible-attachments','data-composer-layout','data-composer-input-layout','data-rich-text-layout']});
     resize.observe(box);
     box.addEventListener('focusin',focus);
-    update();
+    if(config.performanceMode)schedule();else update();
   }
   return {apply,scrollHold,destroy:release,turnChanged:usageBar.invalidate,checkView:usageBar.checkView};
 }

@@ -377,6 +377,9 @@ function mountConversation() {
     const next = visible.find(el => el.contains(doc.activeElement)) || visible.at(-1);
     const main = next?.closest('[data-app-shell-main-surface],main') || next?.closest('[data-app-shell-main-pane]');
     const same = next && composer === next;
+    // Read native task controls while the new page's layout is clean, before
+    // removing the old optical layers. Never reuse the previous page's turn.
+    const incoming=!same && next && config.performanceMode ? tasks.read(next,main,null) : null;
     pendingScan=false;
     if (composer !== next) { endTyping(); endScroll(); releaseRim(); composer = next; rimDirty=true;pickerOpen=false; }
     if (pane !== main) { releaseSky(); pane = main; }
@@ -390,8 +393,9 @@ function mountConversation() {
     for (const el of targets) if (!observed.has(el)) { observed.add(el); resize.observe(el); }
     home = !!composer && !composer.closest('[data-composer-placement="thread"],[data-thread-find-composer],[data-thread-scroll-footer]');
     heat.place(home ? composer : null,pane);
-    if(historyWindow.sync(pane)) rimDirty=true;
-    const task=tasks.read(composer,pane,historyWindow.last());
+    const activePage=taskPage(composer,pane);
+    if(historyWindow.sync(activePage && pane?.contains(activePage) ? activePage : pane)) rimDirty=true;
+    const task=incoming || tasks.read(composer,pane,historyWindow.last());
     const running=task.busy;
     const finished = same && streaming && !running;
     const start = same && !streaming && running;
@@ -412,8 +416,26 @@ function mountConversation() {
     }
     if (!moving()) for (const anim of active) anim.cancel();
   }
+  // A cached page switch can replace the composer, header and history in
+  // different commits. Reconcile only the final page after the host has painted.
+  let switchFrame=0;
+  function cancelSwitch(){
+    cancelAnimationFrame(switchFrame);
+    switchFrame=0;
+  }
+  function stageSwitch(){
+    cancelSwitch();
+    cancelAnimationFrame(rescanId);rescanId=0;
+    historyWindow.dirty();rimDirty=true;
+    switchFrame=requestAnimationFrame(()=>{
+      switchFrame=0;
+      if(disposed || sleeping)return;
+      scheduleScan();
+      dock?.schedulePosition();
+    });
+  }
   function scheduleScan() {
-    if (sleeping) return;
+    if (sleeping || switchFrame) return;
     if (scrolled && composer?.isConnected) {pendingScan=true;return;}
     if (!rescanId && !disposed) rescanId = requestAnimationFrame(scan);
   }
@@ -431,6 +453,16 @@ function mountConversation() {
   }
   const observer = new MutationObserver(changes => {
     if (disposed || !config.enabled) return;
+    if(config.performanceMode && !sleeping && !doc.hidden && changes.some(c=>
+        c.attributeName==='data-app-shell-active-page' ||
+        (c.attributeName==='data-app-action-sidebar-thread-selected' &&
+         c.target.getAttribute(c.attributeName)==='true'))){
+      endScroll();
+      controls.turnChanged();
+      stageSwitch();
+      return;
+    }
+    if(switchFrame)return;
     const details = needsTaskDetails();
     const added = details ? watchWithDetails : watchFor;
     const removed = details ? removedWithDetails : taskApproval;
@@ -560,6 +592,7 @@ function mountConversation() {
   listen(win,'blur',focusBudget);
   listen(win,'focus',()=>{focusBudget();scheduleScan();});
   function release() {
+    cancelSwitch();
     cancelAnimationFrame(rescanId);rescanId=0;
     endTyping(); clearTimeout(idleTimer);idleTimer=holdUntil=0;endScroll();
     resize.disconnect();observed.clear();observer.disconnect();
@@ -572,6 +605,7 @@ function mountConversation() {
     composer=pane=null;streaming=pickerOpen=pendingScan=false;finishAt=0;
   }
   function refresh() {
+    cancelSwitch();
     readingClock.apply();
     if (!config.enabled || (!config.inputPriority && !config.adaptiveFps)) endTyping();
     focusBudget();

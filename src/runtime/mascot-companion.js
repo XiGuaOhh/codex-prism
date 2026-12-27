@@ -183,6 +183,21 @@ function mountMascotCompanion() {
     const pet = config.mascot;
     const target = composer?.parentElement;
     if (!config.enabled || !pet.enabled || !target) return release();
+    // The same pet can move with a cached conversation. Keep its canvases,
+    // animation state and resize observer, but never reuse message observers.
+    if (config.performanceMode && anchor!==target && rig && stage?.isConnected &&
+        sleepOnIdle===pet.sleepOnIdle && !stage.contains(target)) {
+      const needsPosition=getComputedStyle(target).position==='static';
+      clearPlacement();
+      cancelAnimationFrame(placementFrame);
+      clearTimeout(previewTimer);
+      preview=null;
+      anchor.removeAttribute('data-cp-stage-parent');
+      stage.removeAttribute('data-cp-placing');
+      anchor=target;
+      if(needsPosition) anchor.setAttribute('data-cp-stage-parent','');
+      anchor.append(stage);
+    }
     if (anchor !== target || sleepOnIdle !== pet.sleepOnIdle || !stage?.isConnected) {
       release();
       anchor = target;
