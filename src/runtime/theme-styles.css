@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.2. */
@@ -231,6 +232,12 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
   & #root [data-app-shell-surface-backing] { background:transparent!important; }
   /* 26.1218 paints the same opaque fill on ::before. Leave ::after intact. */
   & #root [data-app-shell-surface-backing]::before { background-color:transparent!important; }
+  /* The desktop settings route paints a second full-height surface over
+     the main pane. Leave controls, embedded editors and dialogs opaque. */
+  & #root [data-app-shell-main-surface] [data-settings-panel]
+    .h-full.min-h-0.flex-col[class~="electron:bg-surface"]:not(.settings-dialog-content,[role="dialog"],[role="dialog"] *) {
+    background-color:transparent!important;
+  }
   & #root [data-app-shell-main-surface] [data-app-shell-fade] {
     background:transparent!important;
     backdrop-filter:blur(7px);

@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
@@ -66,28 +67,39 @@ function mountUsageCapsule(schedule) {
     const key=taskKey(node)||'';
     return view={page,node,key,row,thread:rowThread(row),uuid:taskUUID(key)};
   }
+  function forTurn(entry,key){
+    if(entry?.turn===key)return entry;
+    if(entry?.deferred?.turn===key)return entry.deferred;
+    return entry?.nextTurn===key?entry:null;
+  }
   function accepts(v,thread,turn){
     if(!v)return false;
     if(!v.key)return v.thread===thread;
     if(v.key!==turn)return false;
-    if(!v.thread || v.thread===thread)return true;
+    if(v.thread===thread)return true;
+    if(!v.thread){
+      // A detached window can use a unique turn, but a live sample must
+      // not bypass the same ambiguity check as a restored reading.
+      if(v.uuid)for(const entry of history.values()){
+        if(entry.thread!==thread && forTurn(entry,turn))return false;
+      }
+      return true;
+    }
     // Forks may share a turn UUID. A stable thread ID or an existing
     // reading for this row takes priority over a sibling's report.
-    const rowId=v.thread.slice(v.thread.indexOf(':')+1);
-    return v.uuid && !taskUUID(rowId) && !retained(v);
+    const split=v.thread.lastIndexOf(':');
+    if(v.thread.slice(0,split)!==thread.slice(0,thread.lastIndexOf(':')))return false;
+    return v.uuid && !taskUUID(v.thread.slice(split+1)) && !retained(v);
   }
   function retained(v){
     if(!v?.uuid)return null;
-    const matches=entry=>entry && (entry.turn===v.key || entry.nextTurn===v.key);
-    if(v.thread){
-      const entry=history.get(v.thread);
-      return matches(entry)?entry:null;
-    }
+    if(v.thread)return forTurn(history.get(v.thread),v.key);
     let found=null;
     for(const entry of history.values()){
-      if(!matches(entry))continue;
+      const reading=forTurn(entry,v.key);
+      if(!reading)continue;
       if(found)return null; // Ambiguous across hosts.
-      found=entry;
+      found=reading;
     }
     return found;
   }
@@ -215,7 +227,7 @@ function mountUsageCapsule(schedule) {
     const visible=accepts(v,thread,key);
     // The transcript can change before the sidebar. Retain a matching
     // turn under its own thread without replacing the live TPS baseline.
-    const canDefer=v?.uuid && v.key===key && (!saved || saved.turn===key || saved.nextTurn===key);
+    const canDefer=v?.uuid && v.key===key;
     if(!visible && !canDefer){
       if(before?.node!==v?.node || before?.key!==v?.key || before?.thread!==v?.thread)schedule();
       return;
@@ -245,12 +257,18 @@ function mountUsageCapsule(schedule) {
     }
     // Only an exact, visible UUID permits borrowing earlier readings.
     // An ambiguous row/short ID can supply fresh counters but no history.
-    const prior=v.uuid?saved:null;
+    const prior=v.uuid?(forTurn(saved,key)||saved):null;
     const data={thread,turn:key,session:keepCache(session,prior?.session),
       request:keepCache(request,prior?.request),speed:speed??prior?.speed??null,
       context:v.uuid ? context??prior?.context??null : null};
     if(v.uuid || (!taskUUID(saved?.turn) && (session?.rate!=null || request?.rate!=null || speed!=null))){
-      remember(thread,data);
+      // A missed start notification can leave another turn cached. Keep
+      // one early report per thread without evicting the confirmed turn.
+      if(!visible && saved && saved.turn!==key && saved.nextTurn!==key)saved.deferred=data;
+      else {
+        if(saved?.turn===key && saved.deferred)data.deferred=saved.deferred;
+        remember(thread,data);
+      }
     }
     if(visible)sample={...data,page:v.page,node:v.node,total:config.outputTps?total:null,at};
     schedule();
@@ -347,6 +365,12 @@ function mountUsageCapsule(schedule) {
   }
   function render(meter,model,percent,band){
     if(!box || !(config.contextCapsule || config.cacheHitRate || config.outputTps))return;
+    // The question replaces the toolbar. Remove only the visible capsule
+    // and tooltip so reports and the timing baseline survive the reply.
+    if(box.closest('[data-question-open]:not([data-question-open="false"])')){
+      if(bar)unmount();
+      return;
+    }
     if(!meter && ((!model && !displayed) || !box.closest('[data-composer-placement="thread"],[data-thread-scroll-footer],[data-thread-find-composer]'))){
       unmount();return;
     }
@@ -411,6 +435,7 @@ function mountComposerControls(onPicker) {
   const resize=new ResizeObserver(()=>{railDirty=true;schedule();});
   const changes=new MutationObserver(events=>{
     for(const ev of events) {
+      if(ev.attributeName==='data-question-open'){schedule();continue;}
       if (ev.target.closest?.('.ProseMirror,.cp-rig-mascot-actor,.cp-usage')) continue;
       const nodes=[...ev.addedNodes,...ev.removedNodes];
       const affects=selector=>ev.target.closest?.(selector) ||
@@ -600,7 +625,12 @@ function mountComposerControls(onPicker) {
     box=next;
     usageBar.apply(box);
     railDirty=true;
-    changes.observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-describedby','aria-label','aria-expanded','data-visible-attachments','data-composer-layout','data-composer-input-layout','data-rich-text-layout']});
+    changes.observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-describedby','aria-label','aria-expanded','data-visible-attachments','data-composer-layout','data-composer-input-layout','data-rich-text-layout','data-question-open']});
+    // Only observe the anchor chain of this composer, never sibling panes.
+    for(let n=box.parentElement;n && n!==doc.body;n=n.parentElement){
+      changes.observe(n,{attributes:true,attributeFilter:['data-question-open']});
+      if(n.matches('[data-thread-scroll-footer],[data-app-shell-main-surface]'))break;
+    }
     resize.observe(box);
     box.addEventListener('focusin',focus);
     if(config.performanceMode)schedule();else update();

@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
@@ -407,6 +408,42 @@ test('26.1212 probe distinguishes layout failures from intentional opt-outs',asy
   assert.deepEqual((await inspect()).issues,['sidebarSurface']);
   await page.locator('#sidebar').evaluate(el=>el.hidden=true);
   assert.deepEqual((await inspect()).issues,[]);
+});
+
+test('settings wallpaper reaches the scrolling pane while menus, controls and navigation stay native',async t=>{
+  const markup=html.replace('<html ','<html data-codex-window-type="electron" ')
+    .replace('</style>','[class~="electron:bg-surface"]{background-color:rgb(14,14,17)} [data-settings-panel],#settings-page{height:100%} #settings-page>div{height:100%;overflow-y:auto}</style>')
+    .replace('<aside data-app-shell-left-panel-appearance></aside>',
+      '<aside><nav><div data-settings-nav-scroll-container>'+['account','general','appearance','notifications','code-review'].map(id=>
+        '<button class="sidebar-item" data-settings-panel-slug="'+id+'">'+id+'</button>').join('')+'</div></nav></aside>')
+    .replace(/<div data-app-shell-fade[\s\S]*?<\/main>/,
+      '<div data-settings-panel="true"><div class="flex h-full min-h-0 flex-col electron:overflow-hidden electron:bg-surface windows:rounded-tl-lg" id="settings-page">'+
+      '<div class="flex-1 scrollbar-stable scroll-py-1 overflow-y-auto"><button class="electron:bg-surface">Switch</button>'+
+      '<div role="dialog"><div class="flex h-full min-h-0 flex-col electron:bg-surface settings-dialog-content">Dialog</div></div>'+
+      '<div style="height:1400px"></div></div></div></div></main>');
+  const page=await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}},markup);
+  const pane=page.locator('#settings-page');
+  const bg=el=>el.evaluate(n=>getComputedStyle(n).backgroundColor);
+  const issues=async()=> (await page.evaluate(inspectPrismLayout)).issues;
+  for(const [width,height] of [[1090,784],[1920,1032]]){
+    await page.setViewportSize({width,height});
+    await pane.evaluate((n,profile)=>{
+      n.toggleAttribute('data-settings-search-root',profile);
+      for(const c of ['relative','min-w-0','flex-1'])n.classList.toggle(c,profile);
+    },width===1920);
+    assert.equal(await page.locator('[data-settings-panel-slug]:visible').count(),5);
+    assert.deepEqual(await issues(),[]);
+    assert.equal(await bg(pane),'rgba(0, 0, 0, 0)');
+    assert.equal(await bg(pane.locator('button')),'rgb(14, 14, 17)');
+    assert.equal(await bg(pane.locator('.settings-dialog-content')),'rgb(14, 14, 17)');
+    assert.equal(await pane.evaluate(n=>{n.firstChild.scrollTop=90;return n.firstChild.scrollTop}),90);
+  }
+  await pane.evaluate(n=>n.style.setProperty('background-color','#0e0e11','important'));
+  assert.deepEqual(await issues(),['settingsSurface']);
+  await pane.evaluate(n=>n.style.removeProperty('background-color'));
+  await hostPatch(page,{wallpaper:{enabled:false}});
+  assert.equal(await bg(pane),'rgb(14, 14, 17)');
+  assert.deepEqual(await issues(),[]);
 });
 
 test('wallpaper shows through the backing and the conversation, then restores the shell',async t => {
@@ -2051,6 +2088,43 @@ test('a task starting mid-scroll sees newly inserted approval and failure before
   assert.equal(await page.locator('#codex-prism-task-island').getAttribute('data-phase'),'error');
 });
 
+test('a question frees the usage row and hover details while reports keep arriving',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(2200);
+  const cache=page.locator('.cp-usage-cache');
+  const details=page.locator('#codex-prism-cache-details');
+  await page.evaluate(()=>{
+    const sibling=document.createElement('div');
+    sibling.dataset.questionOpen='true';
+    document.querySelector('[data-composer-placement]').after(sibling);
+  });
+  await page.evaluate(()=>report({cached:710}));
+  await page.waitForSelector('.cp-usage-cache b:text-is("71%")');
+  await cache.hover();
+  await details.waitFor({state:'visible'});
+  const settled=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  await page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    window.question=box.closest('[data-composer-placement]');
+    window.question.dataset.questionOpen='true';
+    document.querySelector('#ring').remove();
+    document.querySelector('[data-selected-reasoning-effort]').remove();
+  });
+  await settled();
+  assert.equal(await page.locator('.cp-usage').count(),0);
+  assert.equal(await details.count(),0);
+  await page.evaluate(()=>report({cached:850}));
+  await settled();
+  assert.equal(await page.locator('.cp-usage').count(),0);
+  await page.evaluate(()=>question.removeAttribute('data-question-open'));
+  await page.waitForSelector('.cp-usage[data-cp-stats="row"] .cp-usage-cache b:text-is("85%")');
+  await page.evaluate(()=>question.dataset.questionOpen='');
+  await settled();
+  assert.equal(await cache.count(),0);
+  await page.evaluate(()=>question.dataset.questionOpen='false');
+  await cache.waitFor({state:'visible'});
+});
+
 test('forked usage keeps its cache, speed baseline and context across a late parent report',async t=>{
   const page=await usageFixture(t);
   page.setDefaultTimeout(3000);
@@ -2111,6 +2185,66 @@ test('usage waits for a stable thread ID to match when a fork shares the visible
     document.querySelector('aside div').dataset.appActionSidebarThreadId='local:11111111-1111-4111-8111-111111111111';
   });
   await page.waitForSelector('.cp-usage-cache b:text-is("—")');
+});
+
+test('shared usage cannot claim a remote selection or an ambiguous detached view',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(2500);
+  const cache=page.locator('.cp-usage-cache b');
+  const settled=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  await page.evaluate(()=>{
+    const key='33333333-1111-4111-8111-111111111111';
+    const parent='11111111-1111-4111-8111-111111111111';
+    const fork='22222222-1111-4111-8111-111111111111';
+    const node=document.createElement('article');
+    node.dataset.contentSearchTurnKey=key;
+    document.querySelector('main').append(node);
+    const row=document.querySelector('aside div');
+    const hostId='ssh:example';
+    row.dataset.appActionSidebarThreadHostId=hostId;
+    row.dataset.appActionSidebarThreadId=hostId+':pending';
+    report({id:parent,hostId:'local',key,cached:850});
+    window.selectRemote=()=>{row.dataset.appActionSidebarThreadId=hostId+':'+fork;};
+    window.sendShared=(fromParent)=>report({id:fromParent?parent:fork,hostId,key,cached:fromParent?810:740});
+  });
+  await settled();
+  assert.equal(await cache.innerText(),'—');
+  await page.evaluate(()=>{selectRemote();sendShared(true);});
+  await settled();
+  assert.equal(await cache.innerText(),'—');
+  await page.evaluate(()=>sendShared(false));
+  await page.waitForSelector('.cp-usage-cache b:text-is("74%")');
+  await page.evaluate(()=>{document.querySelector('aside').remove();sendShared(true);});
+  await settled();
+  assert.equal(await cache.innerText(),'—');
+});
+
+test('early usage for a shared new turn survives a missed start without replacing the old turn',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(2500);
+  const cache=page.locator('.cp-usage-cache b');
+  const settled=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  await page.evaluate(()=>{
+    const first='44444444-1111-4111-8111-111111111111';
+    const shared='33333333-1111-4111-8111-111111111111';
+    const parent='11111111-1111-4111-8111-111111111111';
+    const fork='22222222-1111-4111-8111-111111111111';
+    const node=document.createElement('article');
+    document.querySelector('main').append(node);
+    const row=document.querySelector('aside div');
+    window.visit=(old,other)=>{
+      row.dataset.appActionSidebarThreadId='local:'+(other?parent:fork);
+      node.dataset.contentSearchTurnKey=old?first:shared;
+    };
+    visit(true,false);report({id:fork,key:first,cached:610});
+    visit(false,true);report({id:parent,key:shared,cached:810});
+    report({id:fork,key:shared,cached:740});
+  });
+  await settled();assert.equal(await cache.innerText(),'81%');
+  await page.evaluate(()=>visit(true,false));
+  await settled();assert.equal(await cache.innerText(),'61%');
+  await page.evaluate(()=>visit(false,false));
+  await settled();assert.equal(await cache.innerText(),'74%');
 });
 
 test('usage rejects a background update while the selected row lags behind the visible turn',async t=>{
