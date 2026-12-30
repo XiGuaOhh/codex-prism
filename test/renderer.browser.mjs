@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
@@ -2048,6 +2049,68 @@ test('a task starting mid-scroll sees newly inserted approval and failure before
   await page.evaluate(()=>clearInterval(window.scrollLoop));
   await page.waitForTimeout(550);
   assert.equal(await page.locator('#codex-prism-task-island').getAttribute('data-phase'),'error');
+});
+
+test('forked usage keeps its cache, speed baseline and context across a late parent report',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  const values=()=>page.locator('.cp-usage b').allTextContents();
+  await page.evaluate(()=>{
+    document.querySelector('#ring').remove();
+    const key='33333333-1111-4111-8111-111111111111';
+    const node=document.createElement('article');
+    node.dataset.contentSearchTurnKey=key;
+    document.querySelector('main').append(node);
+    const fork='22222222-1111-4111-8111-111111111111';
+    document.querySelector('aside div').dataset.appActionSidebarThreadId='local:'+fork;
+    let tick=0;
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>tick});
+    window.forkReport=(total,id=fork)=>{
+      tick+=1000;
+      report({id,key,total,cached:id===fork?740:810,contextWindow:1000,lastTotal:total});
+    };
+    forkReport(100);
+    forkReport(160);
+  });
+  await page.waitForSelector('.cp-usage-speed b:text-is("60.0")');
+  await page.evaluate(()=>forkReport(400,'11111111-1111-4111-8111-111111111111'));
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  assert.deepEqual(await values(),['74%','60.0','16%']);
+  await page.evaluate(()=>forkReport(240));
+  await page.waitForSelector('.cp-usage-context b:text-is("24%")');
+  assert.deepEqual(await values(),['74%','40.0','24%']);
+  // The same transcript node can survive a switch back to the parent.
+  await page.evaluate(()=>{
+    document.querySelector('aside div').dataset.appActionSidebarThreadId='local:11111111-1111-4111-8111-111111111111';
+  });
+  await page.waitForSelector('.cp-usage-cache b:text-is("81%")');
+  assert.deepEqual(await values(),['81%','—','40%']);
+});
+
+test('usage waits for a stable thread ID to match when a fork shares the visible turn',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  await page.evaluate(()=>{
+    const key='33333333-1111-4111-8111-111111111111';
+    const parent='11111111-1111-4111-8111-111111111111';
+    const fork='22222222-1111-4111-8111-111111111111';
+    const node=document.createElement('article');
+    node.dataset.contentSearchTurnKey=key;
+    document.querySelector('main').append(node);
+    const row=document.querySelector('aside div');
+    window.selectFork=()=>{row.dataset.appActionSidebarThreadId='local:'+fork;};
+    row.dataset.appActionSidebarThreadId='local:'+parent;
+    report({id:fork,key,cached:740});
+  });
+  // A fresh report can beat the sidebar. Keep it for the matching row only.
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  assert.equal(await page.locator('.cp-usage-cache b').innerText(),'—');
+  await page.evaluate(()=>selectFork());
+  await page.waitForSelector('.cp-usage-cache b:text-is("74%")');
+  await page.evaluate(()=>{
+    document.querySelector('aside div').dataset.appActionSidebarThreadId='local:11111111-1111-4111-8111-111111111111';
+  });
+  await page.waitForSelector('.cp-usage-cache b:text-is("—")');
 });
 
 test('usage rejects a background update while the selected row lags behind the visible turn',async t=>{
