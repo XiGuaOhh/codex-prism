@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.4.1. */
@@ -68,7 +69,12 @@ function mountUsageCapsule(schedule) {
   function accepts(v,thread,turn){
     if(!v)return false;
     if(!v.key)return v.thread===thread;
-    return v.key===turn && (v.uuid || !v.thread || v.thread===thread);
+    if(v.key!==turn)return false;
+    if(!v.thread || v.thread===thread)return true;
+    // Forks may share a turn UUID. A stable thread ID or an existing
+    // reading for this row takes priority over a sibling's report.
+    const rowId=v.thread.slice(v.thread.indexOf(':')+1);
+    return v.uuid && !taskUUID(rowId) && !retained(v);
   }
   function retained(v){
     if(!v?.uuid)return null;
@@ -206,7 +212,11 @@ function mountUsageCapsule(schedule) {
       return;
     }
     const before=view, v=locate();
-    if(!accepts(v,thread,key)){
+    const visible=accepts(v,thread,key);
+    // The transcript can change before the sidebar. Retain a matching
+    // turn under its own thread without replacing the live TPS baseline.
+    const canDefer=v?.uuid && v.key===key && (!saved || saved.turn===key || saved.nextTurn===key);
+    if(!visible && !canDefer){
       if(before?.node!==v?.node || before?.key!==v?.key || before?.thread!==v?.thread)schedule();
       return;
     }
@@ -242,7 +252,7 @@ function mountUsageCapsule(schedule) {
     if(v.uuid || (!taskUUID(saved?.turn) && (session?.rate!=null || request?.rate!=null || speed!=null))){
       remember(thread,data);
     }
-    sample={...data,page:v.page,node:v.node,total:config.outputTps?total:null,at};
+    if(visible)sample={...data,page:v.page,node:v.node,total:config.outputTps?total:null,at};
     schedule();
   }
   function unmount(){
