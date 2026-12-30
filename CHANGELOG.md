@@ -1,5 +1,29 @@
 # 更新日志 · Changelog
 
+## [v0.4.10](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.10) · 2026-12-31
+
+### 设置页壁纸与用量胶囊修复
+
+- 恢复新版 Codex 设置页右侧的壁纸。关闭壁纸后，设置页会恢复原生背景。
+- 分叉对话和原对话即使共享同一轮消息，缓存命中率、输出速度和上下文用量也会各自显示。快速切换、使用远程主机或隐藏侧栏时，无法确认归属的读数显示为「—」。
+- 回答 Codex 的问题时，当前输入框会临时收起用量胶囊和悬停详情，给问题卡片腾出空间。回答、跳过或关闭卡片后，胶囊会显示最新读数。
+
+感谢 [@jjj-n](https://github.com/jjj-n) 提交分叉对话修复和回归测试 [#26](https://github.com/XiGuaOhh/codex-prism/pull/26)，并在 [#25](https://github.com/XiGuaOhh/codex-prism/issues/25) 中提供问题卡片的复现步骤和修复建议。
+
+**更新方式**　v0.2.0 至 v0.4.9 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新** 获取以上修复，保留设置和壁纸。完整包还在 `doctor` 中增加了设置页背景检查。
+
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/Codex-Prism-v0.4.10-Windows.zip) · [Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/Codex-Prism-v0.4.10-Linux.tar.gz)
+
+### Settings wallpaper and usage capsule fixes
+
+- Wallpapers now show through the main Settings pane in the new Codex layout. Turning wallpaper off restores the native background.
+- Forks keep their own cache hit rate, output speed and context usage even when they share a turn with the original chat. If Prism cannot identify the chat during a quick switch, on a remote host or with the sidebar hidden, it shows a dash.
+- While you answer a Codex question, the active composer hides its usage capsule and tooltip. The latest readings return when you answer, skip or close the question.
+
+Thanks to [@jjj-n](https://github.com/jjj-n) for the fork fix and regression tests in [#26](https://github.com/XiGuaOhh/codex-prism/pull/26) and the detailed reproduction and suggested fix in [#25](https://github.com/XiGuaOhh/codex-prism/issues/25).
+
+**Update**　On v0.2.0 through v0.4.9, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Your settings and wallpapers are preserved. Full installations also add a Settings background check to `doctor`.
+
 ## [v0.4.9](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.9) · 2026-12-31
 
 ### 长对话滚动与新版 Codex 适配
