@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
@@ -2182,6 +2183,28 @@ test('lightweight switches retain the clock text and reuse one pet across cached
   await untilTask(page,'testing');
   assert.ok(await page.evaluate(()=>!!window.firstPet && window.firstPet.closest('main')?.id==='second'));
   assert.equal(await page.locator('#codex-prism-mascot-host').count(),1);
+});
+
+test('lightweight scrolling defers recycled turns even with video freezing off',async t=>{
+  const page=await fixture(t,{...workSettings,performanceMode:true,freezeOnScroll:false});
+  const during=await page.evaluate(async()=>{
+    const timeline=document.querySelector('[data-app-action-timeline-scroll]');
+    const turn=document.createElement('article');
+    turn.setAttribute('data-turn-transcript','');
+    turn.innerHTML='<div data-user-message-bubble>Recycled</div>';
+    const matches=turn.matches;
+    let scans=0;
+    turn.matches=function(selector){
+      if(selector.includes('[data-composer-rail]'))scans++;
+      return matches.call(this,selector);
+    };
+    timeline.dispatchEvent(new Event('scroll'));
+    timeline.prepend(turn);
+    await Promise.resolve();
+    return [!!document.querySelector('[data-cp-scrolling]'),scans];
+  });
+  assert.deepEqual(during,[true,0]);
+  await page.waitForSelector('[data-cp-scrolling]',{state:'detached',timeout:1800});
 });
 
 test('lightweight switches update the task and pet during continuous sidebar scrolling',async t=>{
@@ -4925,6 +4948,34 @@ test('Image preview close control receives clicks over the Prism trigger',async 
   }
 });
 
+test('nested portals hide only the affected controls and release them on reuse and removal',async t=>{
+  const page=await fixture(t,workSettings);
+  await taskStart(page);await untilTask(page,'editing');
+  const state=()=>page.evaluate(()=>[
+    getComputedStyle(document.querySelector('.cp-dual-stage')).visibility,
+    getComputedStyle(document.querySelector('#codex-prism-task-island')).visibility,
+    getComputedStyle(document.querySelector('#codex-prism-dock-host').shadowRoot.querySelector('.trigger')).display
+  ]);
+  const original=await state();
+  await page.evaluate(()=>document.body.insertAdjacentHTML('beforeend',
+    '<div id="portals"><div><div role="menu" data-state="open"></div></div>'+
+    '<div hidden><div data-image-preview-toolbar></div></div></div>'));
+  const portals=page.locator('#portals');
+  assert.deepEqual(await state(),['hidden',original[1],original[2]]);
+  await portals.evaluate(n=>{
+    n.firstChild.firstChild.dataset.state='closed';
+    n.lastChild.hidden=false;
+    n.insertAdjacentHTML('beforeend','<div role="dialog" aria-modal="true"></div>');
+  });
+  assert.deepEqual(await state(),['hidden','hidden','none']);
+  await portals.evaluate(n=>{n.lastChild.hidden=true;n.children[1].setAttribute('aria-hidden','true')});
+  assert.deepEqual(await state(),original);
+  await portals.evaluate(n=>{n.lastChild.hidden=false;n.children[1].removeAttribute('aria-hidden')});
+  assert.deepEqual(await state(),['hidden','hidden','none']);
+  await portals.evaluate(n=>n.remove());
+  assert.deepEqual(await state(),original);
+});
+
 test('Browser comment overlays stay transparent when they inherit wallpaper styles',async t=>{
   const page=await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}});
   await page.waitForSelector('#codex-prism-wallpaper-layer',{state:'attached'});
@@ -5160,4 +5211,174 @@ test('Warm message bubbles keep native Markdown readable across theme changes',a
   await check('rgb(16, 43, 80)');
   await hostPatch(page,{...cfg,enabled:false});
   await check('rgb(16, 43, 80)');
+});
+
+// Windows 26.1218.14179 places the menu on a separate drag row and can give
+// the whole remaining tab row to a single title. Only the controls are real.
+const menu14179='<div class="flex h-(--app-shell-application-menu-height)" style="position:absolute;inset:0 0 auto;height:36px;display:flex;align-items:center;-webkit-app-region:drag"><div role="menubar" style="width:320px"><button style="-webkit-app-region:no-drag">File</button></div></div>';
+test('14179 keeps a live clock off transcript, menu, dock and changing tab controls',async t=>{
+  const markup=html.replace('<header data-app-shell-titlebar></header>',menu14179+
+    '<header data-app-shell-titlebar="true" style="left:268px;top:36px;height:46px;display:flex">'+
+    '<button id="threadName" style="flex:1">Thread</button><button style="width:112px">Tools</button></header>');
+  const page=await fixture(t,{...workSettings,wallpaper:{enabled:true,scene:'aurora'}},markup);
+  await page.setViewportSize({width:1090,height:771});
+  await page.mouse.move(220,450);
+  await taskStart(page);await untilTask(page,'editing');
+  const menu=page.locator('[role=menubar]');
+  assert.equal(await menu.evaluate(n=>getComputedStyle(n).opacity),'0.84');
+  await menu.locator('button').focus();
+  assert.equal(await menu.evaluate(n=>getComputedStyle(n).opacity),'1');
+  const fits=expected=>page.waitForFunction(expected=>{
+    const rect=q=>document.querySelector(q).getBoundingClientRect();
+    const r=rect('#codex-prism-task-island');
+    const overlaps=b=>b.right>r.left && b.left<r.right && b.top<r.bottom && b.bottom>r.top;
+    return r.width>50 && r.top>=0 && (expected==='menu'?r.bottom<=36:r.top>=36&&r.bottom<=82) &&
+      !['[role=menubar]','#codex-prism-dock-host','#threadName','header button:last-child'].some(q=>overlaps(rect(q)));
+  },expected,{timeout:2000});
+  await fits('menu');
+  await page.locator('#threadName').evaluate(n=>n.style.flex='0 0 145px');
+  await fits('header');
+  await page.locator('#threadName').evaluate(n=>n.style.flex='1');
+  await fits('menu');
+  await page.setViewportSize({width:520,height:771});
+  await page.waitForFunction(()=>!document.querySelector('#codex-prism-task-island').checkVisibility({visibilityProperty:true}),null,{timeout:2000});
+  await page.setViewportSize({width:1090,height:771});await fits('menu');
+  await hostPatch(page,{titleStyle:'mist',wallpaper:{enabled:true,scene:'aurora'}});
+  assert.match(await menu.evaluate(n=>getComputedStyle(n.parentNode).boxShadow),/inset/);
+});
+
+test('14179 applies shadow to Markdown prompts and leaves voice, dictation and actions native',async t=>{
+  const page=await fixture(t,{bubbleStyle:'prism',wallpaper:{enabled:true,scene:'aurora'}});
+  await page.waitForSelector('.cp-wp-media');
+  const styles=await page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    box.insertAdjacentHTML('beforebegin','<div data-user-message-bubble><div class="text-size-chat whitespace-pre-wrap"><div data-markdown-text-tone="user-message"><p>Prompt</p></div></div><button style="opacity:.7">Copy</button></div>');
+    box.insertAdjacentHTML('beforeend','<div data-composer-trailing-controls>'+
+      ['data-composer-voice-start','data-dictation-button','aria-label="停止"','aria-label="发送"'].map(a=>'<button class="size-token-button-composer rounded-full" '+a+'></button>').join('')+'</div>');
+    return [getComputedStyle(document.querySelector('[data-user-message-bubble] p')).textShadow,
+      getComputedStyle(document.querySelector('[data-user-message-bubble] button')).opacity,
+      ...[...box.querySelectorAll('button')].map(b=>getComputedStyle(b).backgroundImage!=='none')];
+  });
+  assert.notEqual(styles[0],'none');
+  assert.deepEqual(styles.slice(1),['0.7',false,false,false,true]);
+});
+
+test('14179 waits on sibling questions and approvals, survives Stop removal, resumes the same clock',async t=>{
+  const markup=html.replace('<div data-composer-placement="thread">','<div data-codex-composer-root data-composer-placement="thread"><div id="requests"></div>');
+  const page=await fixture(t,workSettings,markup);
+  const requests=page.locator('#requests');
+  await taskStart(page);await untilTask(page,'editing');
+  await requests.evaluate(n=>n.innerHTML='<div data-question-open="true"><div data-composer-request-card data-codex-composer-request-navigation><button data-request-input-submit>OK</button></div></div>');
+  await untilTask(page,'approval');
+  await page.waitForSelector('#codex-prism-mascot-host[data-workbench="approval"]',{timeout:1600});
+  await page.locator('button[aria-label="停止"]').evaluate(n=>n.remove());
+  await page.waitForTimeout(1280);
+  await untilTask(page,'approval');
+  await requests.evaluate(n=>{
+    n.closest('[data-composer-placement]').querySelector('[data-composer-surface-variant]').insertAdjacentHTML('beforeend','<button aria-label="停止">Stop</button>');
+    n.replaceChildren();
+  });
+  await untilTask(page,'editing');
+  assert.ok(await secondsInChip(page)>=1);
+  await requests.evaluate(n=>n.innerHTML='<section hidden><div data-composer-request-card data-codex-approval-surface><button>Allow</button></div></section>');
+  await page.waitForTimeout(180);await untilTask(page,'editing');
+  await requests.evaluate(n=>n.firstChild.hidden=false);
+  await untilTask(page,'approval');
+  await requests.evaluate(n=>n.firstChild.setAttribute('aria-hidden','true'));
+  await untilTask(page,'editing');
+  await requests.evaluate(n=>n.firstChild.removeAttribute('aria-hidden'));
+  await untilTask(page,'approval');
+  await requests.evaluate(n=>n.replaceChildren());
+  await untilTask(page,'editing');
+});
+
+test('14179 reads explicit turn counts only from host summary controls and never from markdown',async t=>{
+  const page=await fixture(t,workSettings);
+  await taskStart(page);await untilTask(page,'editing');
+  const turn=page.locator('article'), chip=page.locator('.cp-status-meta');
+  await turn.evaluate(n=>n.insertAdjacentHTML('afterbegin',
+    '<div data-markdown-text-style><button class="text-size-chat"><span class="truncate-text">This agent changed 99 files</span></button></div>'+
+    '<div data-turn-summary-slot><button data-turn-disclosure-button>Read 12 files</button></div>'));
+  await page.waitForTimeout(150);
+  assert.equal(await chip.textContent(),'');
+  await turn.locator('[data-turn-disclosure-button]').evaluate(n=>n.textContent='已编辑一个文件');
+  const count=n=>page.waitForFunction(n=>document.querySelector('.cp-status-meta')?.textContent===n+' 个文件',n,{timeout:1700});
+  await count(1);
+  await turn.locator('[data-turn-disclosure-button]').evaluate(n=>n.textContent='Edited 3 files');
+  await count(3);
+  await turn.evaluate(n=>n.insertAdjacentHTML('beforeend','<button type="button" class="text-size-chat"><span class="truncate-text">此智能体修改了 5 个文件</span><span>+42</span></button>'));
+  await count(5);
+  await turn.evaluate(n=>n.lastChild.firstChild.firstChild.data='This agent changed 7 files');
+  await count(7);
+  await turn.evaluate(n=>n.lastChild.remove());
+  await count(3);
+});
+
+test('14179 reduces picker decorations without disabling its native ticks and restores them on opt-out',async t=>{
+  const page=await controls(t);
+  const slider=page.locator('[data-model-picker-power-slider]');
+  await slider.evaluate(n=>n.insertAdjacentHTML('beforeend',
+    '<div data-model-picker-power-slider-orbit-field style="position:relative;width:200px;height:28px;--slider-position:calc(100% - 58px)">'+
+    '<div class="Track-example" style="position:absolute;inset:2px 0;overflow:hidden">'+
+    '<div class="Range-example Range-slide" style="height:100%;transform:translateX(calc(var(--slider-position) - 100%))">'+
+    '<div class="Field-example"><canvas data-renderer-status="ready"></canvas></div></div></div><svg width="28" height="28"></svg></div>'+
+    '<div data-in-field="true"><button class="Tick-example" style="opacity:0" data-reasoning-slider>Power</button></div>'+
+    '<span data-model-picker-power-slider-max-burst style="animation:cp-blink 1s infinite"></span>'));
+  const state=()=>slider.evaluate(n=>[getComputedStyle(n.querySelector('canvas')).display,
+    getComputedStyle(n.querySelector('button')).opacity,getComputedStyle(n.querySelector('span[data-model-picker-power-slider-max-burst]')).animationName]);
+  await hostPatch(page,{reduceCodexMotion:true});
+  assert.deepEqual(await state(),['none','1','none']);
+  assert.deepEqual(await slider.locator('.Track-example').evaluateAll(nodes=>nodes.map(el=>
+    getComputedStyle(el).boxShadow==='none')),[false,true]);
+  const fill=()=>slider.evaluate(n=>{
+    const field=n.querySelector('[data-model-picker-power-slider-orbit-field]');
+    const range=field.querySelector('.Range-example');
+    const width=range.getBoundingClientRect().right-field.getBoundingClientRect().left;
+    return [width,getComputedStyle(range).backgroundImage.includes('linear-gradient'),field.querySelector('svg').checkVisibility()];
+  });
+  assert.deepEqual(await fill(),[142,true,true]);
+  await slider.evaluate(n=>n.querySelector('[data-model-picker-power-slider-orbit-field]').style.setProperty('--slider-position','30%'));
+  assert.deepEqual(await fill(),[60,true,true]);
+  await slider.locator('button').click({timeout:1300});
+  await hostPatch(page,{reduceCodexMotion:false});
+  assert.deepEqual(await state(),['inline','0','cp-blink']);
+  assert.deepEqual(await fill(),[60,true,true]);
+});
+
+test('recycling a turn does not invalidate multi-level picker and timeline descendant checks',async t=>{
+  const page=await fixture(t,workSettings);
+  const costly=await page.evaluate(()=>{
+    const result=[];
+    function walk(rules){
+      for(const rule of rules){
+        if(/html:has\(|:has\(\[data-(?:model-picker-power-slider-orbit-field|thread-scroll-footer|app-shell-main-pane)\]\s+/.test(rule.selectorText||''))result.push(rule.selectorText);
+        if(rule.cssRules)walk(rule.cssRules);
+      }
+    }
+    walk(document.getElementById('codex-prism-styles').sheet.cssRules);
+    return result;
+  });
+  assert.deepEqual(costly,[]);
+});
+
+test('14179 pet hit area yields to the native scroll-to-bottom class and recovers on exit',async t=>{
+  const page=await fixture(t,workSettings);
+  await page.waitForSelector('.cp-rig-mascot-actor');
+  const point=await page.evaluate(()=>{
+    const stage=document.querySelector('#codex-prism-mascot-host');
+    const b=stage.getBoundingClientRect();
+    const link=document.createElement('button');
+    link.className='group/scroll-to-bottom';
+    link.style.cssText='position:fixed;pointer-events:auto;z-index:30;width:32px;height:32px;left:'+(b.left+32)+'px;top:'+(b.top+28)+'px';
+    document.querySelector('main').append(link);
+    link.onclick=()=>link.dataset.used='1';
+    return [b.left+48,b.top+44];
+  });
+  await page.mouse.move(...point);
+  const yieldAttr=()=>page.locator('#codex-prism-mascot-host').getAttribute('data-cp-mascot-sb-yield');
+  assert.equal(await yieldAttr(),'1');
+  await page.mouse.click(...point);
+  assert.equal(await page.locator('[class~="group/scroll-to-bottom"]').getAttribute('data-used'),'1');
+  await page.mouse.move(120,150);
+  assert.equal(await yieldAttr(),null);
 });

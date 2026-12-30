@@ -1,5 +1,27 @@
 # 更新日志 · Changelog
 
+## [v0.4.9](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.9) · 2026-12-31
+
+### 长对话滚动与新版 Codex 适配
+
+- 减少滚动长对话时重复检查菜单、桌宠和页面布局的开销。轻量模式下，即使让视频壁纸继续播放，也能延后处理滚出视野的消息。
+- 适配 Windows 版 Codex 26.1218.14179 的模型菜单。减少动效时仍可看清推理强度的彩色进度、刻度和滑块。
+- 任务计时器会避开顶部菜单、标签页和 Prism 按钮。需要回答问题或批准操作时，任务会显示等待状态，继续后沿用原计时。文件数从 Codex 的修改摘要中读取。
+- 改善壁纸上用户消息的可读性，保留语音按钮的原生样式。桌宠会让出「滚动到底部」按钮的点击区域。
+
+**更新方式**　v0.2.0 至 v0.4.8 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，无需重装。更新会保留壁纸和设置。
+
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.9/Codex-Prism-v0.4.9-Windows.zip) · [Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.9/Codex-Prism-v0.4.9-Linux.tar.gz)
+
+### Smoother scrolling in long chats and support for the new Codex layout
+
+- Prism checks menus, pets and page layout less often as you scroll through long chats. Lightweight Prism can defer work on recycled messages even when the video wallpaper keeps playing.
+- The model picker in Codex 26.1218.14179 for Windows keeps its colored track, ticks and thumb visible when motion is reduced.
+- The task clock stays clear of the menu, tabs and Prism button. Questions and approval requests show a waiting state and keep the same timer when work resumes. File counts come from Codex’s change summary.
+- Prompts are easier to read over wallpapers. The voice button keeps its native appearance, and pets leave the scroll-to-bottom button clickable.
+
+**Update**　On v0.2.0 through v0.4.8, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Your wallpaper and settings are preserved.
+
 ## [v0.4.8](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.8) · 2026-12-29
 
 ### 轻量模式下的会话切换
