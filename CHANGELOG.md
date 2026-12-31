@@ -1,5 +1,29 @@
 # 更新日志 · Changelog
 
+## [v0.4.11](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.11) · 2027-01-01
+
+### 视频壁纸内存优化与 Windows 显示修复
+
+- 调整了对话底部的模糊范围，滚动条保持清晰。修复 Windows 主面板描边越过应用底边时出现的细白线。
+- 导入壁纸时分块读取文件。内置 Spectrum 视频优先直接读取本地文件，减少传输时的内存占用。保留原视频、播放速度和智能帧率切换，等待首帧就绪后再开始播放。
+- Windows 版 Codex 使用固定调试端口且缺少端口文件时，Prism 现在可以核对官方主进程及其本地监听端口并自动重连。
+- 修复持久会话切换或窗口唤醒后缓存命中率和输出速度消失的问题。即使会话编号相同，本地会话与持久会话的读数也会分开。感谢 [@jjj-n](https://github.com/jjj-n) 提交修复和回归测试 [#27](https://github.com/XiGuaOhh/codex-prism/pull/27)。
+- 首页热力图在输入与输出明细都为零时会采用有效的 Token 总数。只有单次用量时，按轮次去重。尚未收到用量和只收到累计基线时，卡片会显示不同提示。统计从开启时开始，不补算历史。
+
+**更新方式**　v0.2.0 至 v0.4.10 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新** 获取界面与用量修复、分块导入和首帧优化。**建议安装完整包**，以获得后台视频传输优化和 Windows 固定端口重连。升级保留设置和壁纸。
+
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/Codex-Prism-v0.4.11-Windows.zip) · [Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/Codex-Prism-v0.4.11-Linux.tar.gz)
+
+### Video wallpaper memory improvements and Windows display fixes
+
+- The blur behind the composer now stops at the scrollbar. On Windows, the main pane outline no longer draws a thin white line below the bottom edge of the pane.
+- Wallpaper imports now read files in chunks. Prism can load the bundled Spectrum tracks directly from disk to reduce memory use during transfer. Playback waits for the first frame and keeps the original video quality, speed and adaptive frame rates.
+- On Windows, Prism can reconnect when Codex uses a fixed debugging port without a port file. It verifies the official desktop process and its matching loopback listener.
+- Persistent chats keep their cache and output speed readings after switching views or waking a window. Local and Persistent chats with matching IDs stay separate. Thanks to [@jjj-n](https://github.com/jjj-n) for the fix and tests in [#27](https://github.com/XiGuaOhh/codex-prism/pull/27).
+- The home heatmap uses a valid token total when the breakdown is empty. When only a request count is available, it uses the turn ID to avoid duplicates. The card distinguishes waiting for a report from waiting for usage above an initial baseline. Tracking starts when enabled.
+
+**Update**　On v0.2.0 through v0.4.10, press **Alt + Shift + P → System → Live UI updates → Check for updates** for display and usage fixes, chunked imports and smoother video startup. **Install the full package** for the new video transfer path and Windows reconnection fix. Your settings and wallpapers are preserved.
+
 ## [v0.4.10](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.10) · 2026-12-31
 
 ### 设置页壁纸与用量胶囊修复

@@ -27,7 +27,7 @@ This repository ships packages for Codex Desktop on Windows and Linux. Claude De
 
 ## Linux quick start
 
-[Download the Linux archive](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/Codex-Prism-v0.4.10-Linux.tar.gz) · [SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/SHA256SUMS.txt)
+[Download the Linux archive](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/Codex-Prism-v0.4.11-Linux.tar.gz) · [SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/SHA256SUMS.txt)
 
 Use Node.js 22+ and a native desktop build with the Codex profile. Tested on Ubuntu x86-64 with ChatGPT 26.1212.42035. Prism looks for the desktop package under `/usr/lib/chatgpt` or `/usr/lib/codex`. For a different location, export `PRISM_CODEX_DIR` with the absolute path to the trusted directory containing the desktop executable and `resources/linux-package-metadata.json`. The standalone Codex CLI is insufficient.
 
@@ -45,27 +45,27 @@ node bin/codex-prism.mjs status
 - If status reports `bare-codex-running`, save your work, fully quit the desktop app and reopen **Codex (Prism)**. Prism leaves the current session open. If `notify-send` is unavailable or fails, Prism tries Zenity, KDialog and xmessage in order. If none are installed, run the launch command above to read the prompt in a terminal.
 - Run `node bin/codex-prism.mjs uninstall` to stop Prism and remove its entries. Settings and wallpapers remain in `~/.codex-prism` unless you add `--purge`. Fully quit the desktop app and use its original launcher to close the debugging port. Start menu repair and update recovery are Windows-only.
 
-## Get v0.4.10 for Windows
+## Get v0.4.11 for Windows
 
-[Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/Codex-Prism-v0.4.10-Windows.zip) · [Standalone drive repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/Repair-Prism-Drive.cmd) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.10)
+[Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/Codex-Prism-v0.4.11-Windows.zip) · [Standalone drive repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/Repair-Prism-Drive.cmd) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.11)
 
-**What’s new**　The Settings pane shows your wallpaper again. Forked chats keep separate usage readings. The capsule hides during questions and returns with the latest values.
+**What’s new**　Video wallpaper transfers use less memory at the original quality and playback speed. This release also fixes blurred scrollbars, a white line below the Windows pane and reconnection on fixed ports. Persistent chats keep their usage readings and the heatmap handles partial usage reports.
 
-**Upgrading from an earlier version?** On v0.2.0 through v0.4.9 use **Alt + Shift + P → System → Live UI updates → Check for updates** for UI fixes. The full package also adds a Settings background check to `doctor`.
+**Upgrading from an earlier version?** On v0.2.0 through v0.4.10 use **Alt + Shift + P → System → Live UI updates → Check for updates** for UI fixes. Install the full package for video transfer improvements and fixed-port reconnection on Windows.
 
 **New installation or full upgrade**　Extract the ZIP into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Existing settings and wallpapers are preserved. See the [upgrade guide](./CHANGELOG.md) for Git checkouts.
 
-**Blank Start menu icon?** Download and double-click [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/Repair-Prism-Icon.cmd) once, then reopen Start. Existing users can run the tool without reinstalling, updating the UI or using an administrator account.
+**Blank Start menu icon?** Download and double-click [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/Repair-Prism-Icon.cmd) once, then reopen Start. Existing users can run the tool without reinstalling, updating the UI or using an administrator account.
 
 ### Usage heatmap and Windows recovery
 
 **Home heatmap**. Open **Alt + Shift + P → Appearance → Usage heatmap** to start daily tracking. It is off by default. You can hide the card independently, pause tracking or clear its data. Hover a day or focus the grid and use the arrow keys. Choose 7 days, 30 days or all retained days.
 
-Prism adds input and output, counting cached input once. It uses the latest request from the first report if available and then counts increases per session. Reports can be missed while Prism is closed or disconnected. A session counts once per local day while Prism is running. A restart can count it again. The chart is an activity estimate.
+Prism adds input and output, counting cached input once. It uses the latest request from the first report if available and then counts increases per session. When only a single request is reported, Prism counts it once per identifiable turn. The empty chart says whether it is waiting for a usage report or has recorded a baseline. Reports can be missed while Prism is closed or disconnected. A session counts once per local day while Prism is running. A restart can count it again. The chart is an activity estimate.
 
 Only daily totals and session counts for up to 365 days are saved in the local Codex profile. Windows coordinate through transient fingerprints and counters. The heatmap never scans chats, stores session IDs or uploads data. Clear history before uninstalling to delete the calendar.
 
-**Store installs on another drive**　Use a full upgrade or the offline [Repair-Prism-Drive.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.10/Repair-Prism-Drive.cmd) for v0.2.0 through v0.3.5. It locates the installed Prism helper, checks its original hash and keeps a `.prism-backup` copy. It preserves custom files and leaves the official app untouched. If automatic detection fails, place the tool next to the installed Prism `package.json` and run it again.
+**Store installs on another drive**　Use a full upgrade or the offline [Repair-Prism-Drive.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.11/Repair-Prism-Drive.cmd) for v0.2.0 through v0.3.5. It locates the installed Prism helper, checks its original hash and keeps a `.prism-backup` copy. It preserves custom files and leaves the official app untouched. If automatic detection fails, place the tool next to the installed Prism `package.json` and run it again.
 
 **Rollback**　Keep your previous installation folder. To return to that version, run its installation command again.
 
@@ -73,7 +73,7 @@ Only daily totals and session counts for up to 365 days are saved in the local C
 
 ### Start menu icon
 
-A full v0.4.10 installation saves the installed app icon at `%USERPROFILE%\.codex-prism\CodexPrism.ico`. The shortcut keeps working when Store updates remove older packages. To refresh the copy, press **Alt + Shift + P → System → Start menu icon → Repair icon**.
+A full v0.4.11 installation saves the installed app icon at `%USERPROFILE%\.codex-prism\CodexPrism.ico`. The shortcut keeps working when Store updates remove older packages. To refresh the copy, press **Alt + Shift + P → System → Start menu icon → Repair icon**.
 
 The tool only targets the current user’s **Codex (Prism)** Start menu shortcut. It preserves the name and custom icons. The official app, desktop copies and taskbar pins stay untouched. Rolling back the UI leaves the repair in place.
 
@@ -234,7 +234,7 @@ npm run probe
 
 ### Live UI updates
 
-The v0.4.10 signed UI update works on Windows and Linux and keeps the installed background service.
+The v0.4.11 signed UI update works on Windows and Linux and keeps the installed background service.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.
