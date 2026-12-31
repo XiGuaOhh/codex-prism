@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /**
  * Codex Prism — Lightweight Loopback CDP WebSocket Session (Zero External Dependencies)
@@ -5,6 +6,9 @@
  * Licensed under GPL-3.0-only
  */
 import { checkedMovie } from '../daemon/wallpaper-engine/library.mjs';
+import { spectrumVideo, spectrumReading } from '../config/spectrum.mjs';
+import { fileURLToPath } from 'node:url';
+import { assertNoSymlink } from '../config/store.mjs';
 import { isEligibleCodexTarget } from './target-filter.mjs';
 
 const ALLOWED_CDP_METHODS = new Set([
@@ -141,9 +145,46 @@ export class CdpSession {
     return res?.result?.value;
   }
 
-  // Only a detached input in a separate JS world may receive a catalog video.
-  // Return an anonymous Blob URL, never the File, filename or path.
+  // Pass bytes as data. Evaluating a different script per slice can retain
+  // the entire encoded movie as JavaScript source in the renderer.
+  async sendMediaChunks(chunks, low) {
+    const { result } = await this.send('Runtime.evaluate', {
+      expression: low ? 'window.__codexPrismIncomingMedia.low' : 'window.__codexPrismIncomingMedia',
+      silent: true,
+    });
+    const objectId = result?.objectId;
+    if (!objectId) throw Error('Missing media queue');
+    try {
+      for await (const chunk of chunks) {
+        const reply = await this.#request('Runtime.callFunctionOn', {
+          objectId, silent: true, returnByValue: true,
+          functionDeclaration: 'function(s){const part=window.__codexPrismApplyHostState?.mediaPart;this.push(part?part(s):s)}',
+          arguments: [{ value: chunk }],
+        });
+        if (reply.exceptionDetails) throw Error('Media transfer failed');
+      }
+    } finally {
+      await this.#request('Runtime.releaseObject', { objectId }).catch(() => {});
+    }
+  }
+
   async wallpaperURL(item) {
+    return this.#videoURL(() => checkedMovie(item));
+  }
+
+  // Only the two built-in tracks can take this path. The daemon verifies
+  // their digests before requesting a URL. Never accept a caller's path.
+  async spectrumURL(low) {
+    const asset = low ? spectrumReading : spectrumVideo;
+    return this.#videoURL(() => ({
+      file: assertNoSymlink(fileURLToPath(new URL('../../'+asset.file,import.meta.url))),
+      size: asset.size, mime: 'video/mp4',
+    }));
+  }
+
+  // Only a detached input in a separate JS world receives the file.
+  // Return an anonymous Blob URL, never the File, filename or path.
+  async #videoURL(checked) {
     const {
       frameTree: { frame },
     } = await this.#request('Page.getFrameTree');
@@ -165,7 +206,7 @@ export class CdpSession {
     const objectId = result?.objectId;
     if (!objectId) throw Error('Missing wallpaper input');
     try {
-      const { file, size, mime } = await checkedMovie(item);
+      const { file, size, mime } = await checked();
       await this.#request('DOM.setFileInputFiles', { objectId, files: [file] });
       const reply = await this.#request('Runtime.callFunctionOn', {
         objectId,

@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
@@ -206,6 +207,92 @@ test('Prism Spectrum goes from an offline poster to the actual looping MP4 and b
   assert.deepEqual(requests,[]);
 });
 
+test('video import reads bounded slices and reconstructs the original MP4 byte for byte',async t=>{
+  const page=await fixture(t,{mascot:{enabled:false}});
+  const file=path.resolve('assets/spectrum/Prism-Spectrum-30.mp4');
+  const parts=[];
+  let count,committed=false;
+  await page.exposeFunction('capturePart',msg=>{
+    if(msg.type==='wallpaperStart')count=msg.totalChunks;
+    if(msg.type==='wallpaperChunk')parts[msg.index]=Buffer.from(msg.data,'base64');
+    if(msg.type==='wallpaperCommit')committed=true;
+  });
+  await page.evaluate(()=>{
+    const read=Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer=function(){
+      if(this.size>150000)throw Error('whole file buffered');
+      return read.call(this);
+    };
+    window.__codexPrismHostCall=msg=>window.capturePart(JSON.parse(msg));
+  });
+  await page.locator('#codex-prism-dock-host input[type=file]').setInputFiles(file);
+  await page.waitForFunction(()=>document.querySelector('#codex-prism-dock-host')!==null);
+  for(let i=0;i<120&&!committed;i++)await page.waitForTimeout(50);
+  assert.ok(committed && parts.length===count && count>1);
+  assert.ok(Buffer.concat(parts).equals(fs.readFileSync(file)));
+});
+
+test('Spectrum keeps both original tracks and releases temporary file URLs before playback',async t=>{
+  const cfg=normalizeConfig({smartVideo:true,mascot:{enabled:false},wallpaper:{...SPECTRUM,enabled:true}});
+  const page=await fixture(t,cfg);
+  const urls=[];
+  const session={
+    evaluate:expr=>page.evaluate(expr),
+    async spectrumURL(low){
+      const input=await page.evaluateHandle(()=>Object.assign(document.createElement('input'),{type:'file'}));
+      try{
+        await input.setInputFiles(path.resolve('assets/spectrum/Prism-Spectrum'+(low?'-30':'')+'.mp4'));
+        const url=await input.evaluate(n=>URL.createObjectURL(n.files[0].slice(0,n.files[0].size,'video/mp4')));
+        urls.push(url);
+        return url;
+      }finally{await input.dispose();}
+    },
+    sendMediaChunks(){throw Error('unexpected string transfer');}
+  };
+  await transferWallpaper(session,cfg);
+  assert.equal(urls.length,2);
+  const state=await page.evaluate(async urls=>{
+    const q=window.__codexPrismIncomingMedia;
+    return [q.length,q.low.length,q[0].size,q.low[0].size,q.index.map(x=>x.at(-1)),
+      await Promise.all(urls.map(u=>fetch(u).then(()=>false,()=>true)))];
+  },urls);
+  assert.deepEqual(state,[1,1,18212767,8203795,[18212767,8203795],[true,true]]);
+  await page.evaluate(()=>{
+    document.addEventListener('loadeddata',e=>{
+      if(e.target.matches('video.cp-wp-media'))window.firstFrameHeld=e.target.paused;
+    },true);
+  });
+  await page.evaluate(settings=>window.__codexPrismApplyHostState(settings,true),cfg);
+  await page.waitForFunction(()=>document.querySelector('video.cp-wp-media')?.currentTime>0);
+  assert.equal(await page.evaluate(()=>window.firstFrameHeld),true);
+  assert.equal(await page.evaluate(()=>window.__codexPrismApplyHostState.mediaTransport),'local-blob');
+  assert.deepEqual(await page.locator('video.cp-wp-media').evaluate(v=>[
+    v.videoWidth,v.videoHeight,v.playbackRate,window.__codexPrismIncomingMedia===undefined
+  ]),[1920,1080,1,true]);
+});
+
+test('Spectrum falls back to bounded chunks if a local blob read fails',async t=>{
+  const cfg=normalizeConfig({smartVideo:false,mascot:{enabled:false},wallpaper:{...SPECTRUM,enabled:true}});
+  const page=await fixture(t,cfg);
+  await transferWallpaper({
+    evaluate:expr=>page.evaluate(expr),
+    spectrumURL:()=>page.evaluate(()=>URL.createObjectURL(new Blob(['invalid']))),
+    async sendMediaChunks(chunks){
+      for await(const chunk of chunks){
+        assert.ok(chunk.length<=200000);
+        await page.evaluate(s=>window.__codexPrismIncomingMedia.push(window.__codexPrismApplyHostState.mediaPart(s)),chunk);
+      }
+    }
+  },cfg);
+  assert.deepEqual(await page.evaluate(()=>{
+    const q=window.__codexPrismIncomingMedia;
+    return [new Blob(q).size,q.low.length,q.index[1]];
+  }),[18212767,0,null]);
+  await page.evaluate(settings=>window.__codexPrismApplyHostState(settings,true),cfg);
+  assert.equal(await page.evaluate(()=>window.__codexPrismApplyHostState.mediaTransport),'chunks');
+  await page.waitForFunction(()=>document.querySelector('video.cp-wp-media')?.currentTime>0);
+});
+
 test('Prism Spectrum falls back to a muted native loop when the stream cannot open',async t=>{
   const cfg=normalizeConfig({mascot:{enabled:false},wallpaper:{...SPECTRUM,enabled:true}});
   const page=await fixture(t,cfg);
@@ -408,6 +495,65 @@ test('26.1212 probe distinguishes layout failures from intentional opt-outs',asy
   assert.deepEqual((await inspect()).issues,['sidebarSurface']);
   await page.locator('#sidebar').evaluate(el=>el.hidden=true);
   assert.deepEqual((await inspect()).issues,[]);
+});
+
+test('Windows footer glass clips only the scrollbar gutters and follows changes in width',async t=>{
+  const markup=html.replace('<html ','<html data-codex-os="win32" ')
+    .replace('</style>',`
+      [data-app-action-timeline-scroll]{height:100%;overflow:auto;scrollbar-gutter:stable both-edges}
+      [data-app-action-timeline-scroll]::-webkit-scrollbar{width:10px}
+      [data-app-action-timeline-scroll]::after{content:"";display:block;height:1800px}
+    </style>`);
+  const page=await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}},markup);
+  const rail=page.locator('[data-app-action-timeline-scroll]');
+  // Model symmetric gutters on Chromium builds using overlay scrollbars too.
+  const check=async(left,right)=>{
+    await rail.evaluate((n,[l,r])=>{
+      n.style.scrollbarWidth='none';
+      n.style.borderLeft=l+'px solid transparent';
+      n.style.borderRight=r+'px solid transparent';
+    },[left,right]);
+    await page.waitForFunction(([l,r])=>{
+      const n=document.querySelector('.host-footer');
+      return n.style.getPropertyValue('--cp-gutter-left')===l+'px' &&
+        n.style.getPropertyValue('--cp-gutter-right')===r+'px';
+    },[left,right],{timeout:1800});
+  };
+  await check(10,10);
+  const metrics=()=>page.locator('.host-footer').evaluate(n=>{
+    const css=getComputedStyle(n,'::before');
+    return [css.backdropFilter,css.clipPath,n.offsetWidth,n.parentElement.scrollHeight];
+  });
+  const first=await metrics();
+  assert.deepEqual(first.slice(0,2),['blur(9px)','inset(0px 10px)']);
+  await check(0,14);
+  assert.deepEqual(await metrics(),['blur(9px)','inset(0px 14px 0px 0px)',...first.slice(2)]);
+  await check(0,0);
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('.host-footer').evaluate(n=>n.style.getPropertyValue('--cp-gutter-left')),'');
+});
+
+test('Windows main pane outline cannot spill into a two-pixel bottom gap',async t=>{
+  const markup=html.replace('<html ','<html data-codex-os="win32" ')
+    .replace('</style>',`
+      html{background:white}
+      [data-app-shell-frame]{height:calc(100vh - 2px)}
+      [data-app-shell-surface-backing]{bottom:2px}
+      [data-app-shell-surface-backing]::after{content:"";position:absolute;inset:0;outline:2px solid white;z-index:45}
+    </style>`);
+  const page=await fixture(t,{themeMode:'dark',wallpaper:{enabled:false}},markup);
+  const pixels=async()=>{
+    const png=await page.screenshot({clip:{x:264,y:1028,width:680,height:4}});
+    return page.evaluate(async encoded=>{
+      const img=new Image();img.src='data:image/png;base64,'+encoded;await img.decode();
+      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+      return [[2,0],[0,2],[570,2],[570,3]].map(([x,y])=>ctx.getImageData(x,y,1,1).data[0]>220);
+    },png.toString('base64'));
+  };
+  assert.deepEqual(await pixels(),[true,false,false,false]);
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.deepEqual(await pixels(),[true,true,true,true]);
 });
 
 test('settings wallpaper reaches the scrolling pane while menus, controls and navigation stay native',async t=>{

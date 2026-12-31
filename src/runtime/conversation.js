@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
@@ -110,6 +111,32 @@ function mountConversation() {
   const active = new Set();
   const resize = new ResizeObserver(scheduleScan);
   const observed = new Set();
+  // The absolute footer can span both reserved scrollbar gutters. Clip
+  // only the glass, and measure on box changes, never on scroll or input.
+  let glassRail, glassFooter;
+  const gutterResize=new ResizeObserver(()=>{
+    if(!glassRail?.clientWidth || !glassFooter?.offsetWidth)return;
+    const rail=glassRail.getBoundingClientRect(), footer=glassFooter.getBoundingClientRect();
+    const left=rail.left+glassRail.clientLeft, right=left+glassRail.clientWidth;
+    glassFooter.style.setProperty('--cp-gutter-left',Math.max(0,Math.round(left-footer.left))+'px');
+    glassFooter.style.setProperty('--cp-gutter-right',Math.max(0,Math.round(footer.right-right))+'px');
+  });
+  function syncGlassGutters(box){
+    const footer=box?.closest('[data-thread-scroll-footer]')?.parentElement;
+    const rail=footer?.parentElement;
+    if(footer===glassFooter && rail===glassRail)return;
+    if(glassFooter){
+      gutterResize.disconnect();
+      glassFooter.style.removeProperty('--cp-gutter-left');
+      glassFooter.style.removeProperty('--cp-gutter-right');
+      glassFooter=glassRail=null;
+    }
+    if(!rail?.matches('[data-app-action-timeline-scroll]'))return;
+    glassFooter=footer;
+    glassRail=rail;
+    gutterResize.observe(rail);
+    gutterResize.observe(footer,{box:'border-box'});
+  }
   // Linux positions the footer outside the scrolling column. Size the fade
   // when either box resizes. CSS tracks the scroll offset without JS writes.
   let fadeColumn, fadeFooter;
@@ -127,6 +154,7 @@ function mountConversation() {
     setAttr(fadeColumn,'data-cp-thread-fade','1');
   });
   function syncThreadFade(box) {
+    if(de.dataset.codexOs!=='linux')syncGlassGutters(box);
     const enabled = box && de.dataset.codexOs==='linux' && !config.performanceMode &&
       !config.reduceCodexMotion && (config.wallpaper.enabled || (config.ambientGlow && config.intensity>0));
     const footer = enabled ? box.closest('[data-thread-scroll-footer]')?.parentElement : null;

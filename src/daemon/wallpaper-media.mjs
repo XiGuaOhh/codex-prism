@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Files are selected by the normalized config, never by an arbitrary path. */
 import fs from 'node:fs';
 import { resolveWallpaperFilePath } from '../config/store.mjs';
@@ -37,28 +38,69 @@ function boundaries(bytes) {
   return [...offsets,bytes.length];
 }
 
-// Deliver each slice separately so a full base64 string is never allocated by the daemon.
-// The renderer consumes and deletes this per-window queue in __codexPrismApplyHostState.
+// Keep only one encoded slice in flight. A local import need not be read
+// into a second full-size buffer in the daemon.
+const chunkBytes=150_000;
+function* slices(data) {
+  for(let offset=0;offset<data.length;offset+=chunkBytes)
+    yield data.toString('base64',offset,offset+chunkBytes);
+}
+async function* localSlices(path) {
+  const stream=fs.createReadStream(path,{highWaterMark:chunkBytes});
+  for await(const part of stream) yield part.toString('base64');
+}
+
 export async function transferWallpaper(session, cfg, homeDir) {
-  const file = cfg.wallpaper.file;
-  const bytes = file === SPECTRUM.file
-    ? readSpectrumAsset(spectrumVideo)
-    : fs.readFileSync(resolveWallpaperFilePath(file, homeDir));
-  await session.evaluate('window.__codexPrismIncomingMedia = []; true;');
-  if (!bytes) return;
-  const queue='window.__codexPrismIncomingMedia';
-  async function send(data, target) {
-    const chunkBytes=150_000;
-    for(let offset=0;offset<data.length;offset+=chunkBytes) {
-      const chunk=data.toString('base64',offset,offset+chunkBytes);
+  const file=cfg.wallpaper.file, queue='window.__codexPrismIncomingMedia';
+  async function send(chunks,low=false) {
+    if(session.sendMediaChunks)return session.sendMediaChunks(chunks,low);
+    const target=low ? queue+'.low' : queue;
+    for await(const chunk of chunks)
       await session.evaluate(target+'.push('+JSON.stringify(chunk)+'); true;');
-    }
   }
-  await send(bytes,queue);
-  if(file===SPECTRUM.file) {
-    const low=cfg.smartVideo ? readSpectrumAsset(spectrumReading) : null;
-    const index=[boundaries(bytes),low && boundaries(low)];
-    await session.evaluate(queue+'.index='+JSON.stringify(index)+'; '+queue+'.low=[]; true;');
-    if(low) await send(low,queue+'.low');
+  const modern=await session.evaluate(queue+' = []; typeof window.__codexPrismApplyHostState?.mediaPart==="function";');
+  try {
+    if(file!==SPECTRUM.file) {
+      await send(localSlices(resolveWallpaperFilePath(file,homeDir)));
+      return;
+    }
+    // A local blob avoids sending either movie through JSON. Older UIs,
+    // detached windows and clients blocking blob reads keep the slice path.
+    let direct=modern===true && typeof session.spectrumURL==='function';
+    async function track(asset,low) {
+      const bytes=readSpectrumAsset(asset);
+      if(!bytes)return null;
+      const cuts=boundaries(bytes);
+      if(direct){
+        const target=low ? queue+'.low' : queue;
+        try {
+          const url=await session.spectrumURL(low);
+          if(!url.startsWith('blob:'))throw Error('Invalid Spectrum URL');
+          const loaded=await session.evaluate(`(async()=>{
+            const url=${JSON.stringify(url)}, parts=${target};
+            try {
+              const response=await fetch(url,{credentials:'omit',redirect:'error'});
+              const blob=await response.blob();
+              if(!response.ok || blob.size!==${asset.size} || ${target}!==parts)return false;
+              parts.push(blob);
+              return true;
+            } finally { URL.revokeObjectURL(url); }
+          })()`,{awaitPromise:true});
+          if(loaded===true)return cuts;
+        } catch { /* Native file delivery is optional. */ }
+        direct=false;
+        await session.evaluate(target+'=[]; true;');
+      }
+      await send(slices(bytes),low);
+      return cuts;
+    }
+    const main=await track(spectrumVideo,false);
+    if(!main)return;
+    await session.evaluate(queue+'.low=[]; true;');
+    const low=cfg.smartVideo ? await track(spectrumReading,true) : null;
+    await session.evaluate(queue+'.index='+JSON.stringify([main,low])+'; true;');
+  } catch(error) {
+    try { await session.evaluate('delete '+queue+'; true;'); } catch {}
+    throw error;
   }
 }

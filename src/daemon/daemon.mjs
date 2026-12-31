@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Windows update recovery by Ghost1827 (#14). */
@@ -268,13 +269,18 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
       });
       return;
     }
+    if (type === 'wallpaperCancel') {
+      if(uploads.get(entry)?.id===msg.id)uploads.delete(entry);
+      return;
+    }
     if (type === 'wallpaperChunk') {
       const up = uploads.get(entry);
       if (up?.id !== msg.id || msg.data?.length > CHUNK_CHARS) return;
       const idx = Number(msg.index);
       if (!up || !Number.isInteger(idx) || idx < 0 || idx >= up.totalChunks || typeof msg.data !== 'string') return;
       if (up.chunks[idx] === undefined) up.received += 1;
-      up.chunks[idx] = msg.data;
+      // All senders split at a multiple of four Base64 characters.
+      up.chunks[idx] = Buffer.from(msg.data,'base64');
       return;
     }
     if (type === 'wallpaperCommit') {
@@ -284,9 +290,11 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
       uploads.delete(entry);
       if (!up || up.received !== up.totalChunks) return;
       try {
-        const buf = Buffer.from(up.chunks.join(''), 'base64');
         const maxBytes = ALLOWED_VIDEO_MIMES.includes(up.mime) ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-        if (buf.byteLength === 0 || buf.byteLength > maxBytes) return;
+        const size = up.chunks.reduce((sum,part)=>sum+part.length,0);
+        if (size === 0 || size > maxBytes) return;
+        const buf = Buffer.concat(up.chunks,size);
+        up.chunks.length=0;
         const saved = saveWallpaperBuffer({ buffer: buf, name: up.name, mime: up.mime, thumb: up.thumb }, homeDir);
         configRev = computeConfigRev(saved.config);
         broadcastState(saved.config, { forceMedia: true }).catch(() => {});

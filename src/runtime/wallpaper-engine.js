@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
@@ -18,7 +19,7 @@
     let dimEl = null;
     let objectUrl = null;
     let spectrumTracks = null, reading = false;
-    let stream = null, capped = null;
+    let stream = null, capped = null, cancelPrime = null;
     let currentKind = 'none';
     let currentFile = '';
     let pauseOnBlur = true, scrolling = false, typing = false;
@@ -57,6 +58,7 @@
       if (paused) {
         try { mediaEl.pause(); } catch {}
       } else {
+        if (cancelPrime && !doc.hidden) return;
         if (!mediaEl.paused) return syncReading();
         try { Promise.resolve(mediaEl.play()).catch(() => {}); } catch {}
       }
@@ -85,7 +87,39 @@
       return layer;
     }
 
+    // A fast local transfer can reach the first video frame while the
+    // initial wallpaper tint is still repainting the transcript. Let that
+    // paint finish before starting the clock, then check pause rules again.
+    function primeSpectrum(video) {
+      let frame;
+      const finish=()=>{
+        if(cancelPrime!==cancel)return;
+        cancel();
+        syncVideoPlayback();
+      };
+      const ready=()=>{
+        // After a long paint, queued frame callbacks can run back to back.
+        // Allow one full 60 Hz frame for the first video surface to settle.
+        const start=win.performance.now();
+        const paint=()=>{
+          if(win.performance.now()-start>=17)finish();
+          else frame=win.requestAnimationFrame(paint);
+        };
+        frame=win.requestAnimationFrame(paint);
+      };
+      const timer=win.setTimeout(finish,3000);
+      const cancel=()=>{
+        video.removeEventListener('canplay',ready);
+        win.clearTimeout(timer);
+        if(frame!=null)win.cancelAnimationFrame(frame);
+        cancelPrime=null;
+      };
+      cancelPrime=cancel;
+      video.addEventListener('canplay',ready,{once:true});
+    }
+
     function stopStream() {
+      cancelPrime?.();
       capped?.dispose(); capped=null;
       stream?.dispose();
       stream = null;
@@ -176,6 +210,7 @@
             mediaEl.src = objectUrl;
             applyAll(false);
           });
+          if(stream && !doc.hidden)primeSpectrum(mediaEl);
         }
         mediaEl.src = useScene ? sceneImage(wp.scene, true) : stream?.url || mediaSrc;
       }
@@ -263,6 +298,7 @@
 
     function arrayBufferToBase64(buf) {
       const bytes = new Uint8Array(buf);
+      if(bytes.toBase64)return bytes.toBase64();
       const chunk = 0x8000;
       const parts = [];
       for (let i = 0; i < bytes.length; i += chunk) {
@@ -273,10 +309,10 @@
 
     async function uploadMediaFile(file, sendHost) {
       const { mime, kind, thumb } = await validateMediaFile(file);
-      const ab = await file.arrayBuffer();
-      const b64 = arrayBufferToBase64(ab);
-      const chunkSize = 200_000;
-      const totalChunks = Math.ceil(b64.length / chunkSize);
+      // 150 kB encodes to the original 200,000-character wire format.
+      // Only the final slice can have padding.
+      const chunkSize = 150_000;
+      const totalChunks = Math.ceil(file.size / chunkSize);
       const uploadId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
       if (!sendHost({
@@ -287,13 +323,15 @@
         mime,
         totalChunks,
       })) throw new Error('offline');
-      for (let i = 0; i < totalChunks; i++) {
-        sendHost({
-          type: 'wallpaperChunk',
-          id: uploadId,
-          index: i,
-          data: b64.slice(i * chunkSize, (i + 1) * chunkSize),
-        });
+      try {
+        for (let i = 0; i < totalChunks; i++) {
+          const part=await file.slice(i*chunkSize,(i+1)*chunkSize).arrayBuffer();
+          if(!sendHost({type:'wallpaperChunk',id:uploadId,index:i,data:arrayBufferToBase64(part)}))
+            throw new Error('offline');
+        }
+      } catch(error) {
+        sendHost({type:'wallpaperCancel',id:uploadId});
+        throw error;
       }
       sendHost({ type: 'wallpaperCommit', id: uploadId });
       return { mime, kind };

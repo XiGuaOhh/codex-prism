@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /* Renderer coordinator · Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18 */
 let config = initial, disposed = false, dock, effects, mascot, caret, paper, colors, styleEl;
@@ -272,6 +273,8 @@ function boot() {
     styleChanges.observe(doc.head, { childList: true });
     lifetime.signal.addEventListener('abort', () => { hostChanges.disconnect(); styleChanges.disconnect(); });
     listen(reducedQuery, 'change', applyAll);
+    const decodePart = chunk => Uint8Array.fromBase64 ? Uint8Array.fromBase64(chunk) :
+      Uint8Array.from(atob(chunk), c => c.charCodeAt(0));
     win.__codexPrismApplyHostState = (next, includesMedia, engineSupport=false) => {
       if (disposed || !next) return false;
       dock.engineSupport=engineSupport===true;
@@ -283,10 +286,14 @@ function boot() {
         const parts = win.__codexPrismIncomingMedia;
         delete win.__codexPrismIncomingMedia;
         const mime = config.wallpaper.mime;
-        // Decode each aligned chunk separately to bound peak video memory.
-        const decode = list => list?.length && config.wallpaper.file ? new Blob(list.map(chunk =>
-          Uint8Array.fromBase64 ? Uint8Array.fromBase64(chunk) : Uint8Array.from(atob(chunk), c => c.charCodeAt(0))
-        ), { type: mime }) : null;
+        // Expose the delivery mode for local diagnostics, never the source.
+        win.__codexPrismApplyHostState.mediaTransport = !parts?.length ? 'none' :
+          config.wallpaper.file === catalogs.spectrum.file && parts.length === 1 &&
+          !(parts.low?.length > 1) && parts[0] instanceof Blob ? 'local-blob' : 'chunks';
+        // Older daemons send base64 strings. New ones deliver Blob parts
+        // incrementally, so the final Blob can reference the existing bytes.
+        const decode = list => list?.length && config.wallpaper.file ? new Blob(
+          list.map(part => typeof part === 'string' ? decodePart(part) : part), { type: mime }) : null;
         paper.setMediaBlob(decode(parts), mime, config, parts?.index, decode(parts?.low));
       }
       applyAll();
@@ -296,6 +303,16 @@ function boot() {
         dock.mediaError('spectrum');
       } else dock.synced(includesMedia);
       return true;
+    };
+    // Blob snapshots its input synchronously. Reuse a single decode buffer
+    // for imports instead of allocating a second copy of the whole video.
+    let mediaScratch;
+    win.__codexPrismApplyHostState.mediaPart = chunk => {
+      if(!Uint8Array.prototype.setFromBase64)return new Blob([decodePart(chunk)]);
+      const size=Math.ceil(chunk.length/4)*3;
+      if(!mediaScratch || mediaScratch.length<size)mediaScratch=new Uint8Array(size);
+      const {written}=mediaScratch.setFromBase64(chunk);
+      return new Blob([mediaScratch.subarray(0,written)]);
     };
     win.__codexPrismMediaError = reason => dock.mediaError(reason);
     win.__codexPrismUpdateState = dock.updateState;

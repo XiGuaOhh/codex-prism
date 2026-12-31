@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
@@ -195,7 +196,7 @@ html[data-codex-prism-bubble="aura"] #root :is([data-user-message-bubble],.bg-us
 .cp-atmosphere .cp-runes { top:0; height:100%; mask-image:linear-gradient(transparent,#000 20%,#000 82%,transparent); opacity:.48; }
 .cp-atmosphere[data-home="1"] .cp-runes { opacity:.83; }
 /* Codex decorates the *parent* of the footer with two opaque, inset strips.
-   Blur scrolling text in one full-width, feathered layer. The actual footer,
+   Blur scrolling text inside the scrollport. The actual footer,
    its hit targets and the scroll container keep their original geometry. */
 html[data-codex-prism-enabled="1"]:is([data-codex-prism-glow="1"],[data-codex-prism-wallpaper="1"])
 #root [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer]) {
@@ -203,9 +204,19 @@ html[data-codex-prism-enabled="1"]:is([data-codex-prism-glow="1"],[data-codex-pr
     content:""!important; position:absolute!important; inset:-22px 0 0!important;
     height:auto!important; width:auto!important; pointer-events:none;
     background:transparent!important; backdrop-filter:blur(9px);
+    clip-path:inset(0 var(--cp-gutter-right,0px) 0 var(--cp-gutter-left,0px));
     mask-image:linear-gradient(transparent,#000 44px);
   }
   &::after { content:none!important; }
+}
+/* The native outline paints outside the backing. If the shell ends just
+   above the Windows client edge, preserve the other three sides and fill
+   the exposed strip with the current theme, without covering controls. */
+html:is([data-codex-os="win32"],[data-codex-os="windows"])[data-codex-prism-enabled="1"]:is(
+  :not([data-codex-prism-skin="host"]),[data-codex-prism-wallpaper="1"]
+) {
+  background-color:var(--cp-bg)!important;
+  & #root [data-app-shell-surface-backing]::after {clip-path:inset(-4px -4px 0 -4px);}
 }
 #codex-prism-wallpaper-layer { position:fixed; inset:0; z-index:-2; pointer-events:none; overflow:hidden; background:var(--cp-bg); }
 .cp-wp-media {

@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Windows update recovery by Ghost1827 (#14). */
 /* Codex Prism · GPL-3.0-only · WindowsApps junction path regression guard. */
@@ -64,6 +65,16 @@ function Check($ids,$ports,$argsLine,$ownerSid,$resultPath,$expected){
   if ([bool]$found -ne $expected) {throw 'unexpected selection'}
 }
 Check @(23) @(51111) $flags $userSid '/test' $true
+$fixed='desktop.exe --remote-debugging-port=51111'
+Check @(23) @(51111) $fixed $userSid '/test' $true
+Check @(23) @(51111) ($fixed+' --remote-debugging-address=127.0.0.1') $userSid '/test' $true
+Check @(23) @(51111) ($fixed+' --remote-debugging-address=0.0.0.0') $userSid '/test' $false
+Check @(23) @(51111) ($fixed+' --remote-debugging-port=51111') $userSid '/test' $false
+Check @(23) @(51111) 'desktop.exe --remote-debugging-port=51112' $userSid '/test' $false
+Check @(23) @(51111) 'desktop.exe --remote-debugging-port=0' $userSid '/test' $false
+Check @(23) @(51111,51112) $fixed $userSid '/test' $false
+Check @(23) @(51111) $fixed 'other' '/test' $false
+Check @(23,23) @(51111) $fixed $userSid '/test' $false
 Check @(23,23) @(51111) $flags $userSid '/test' $false
 Check @(23) @(51111,51112) $flags $userSid '/test' $false
 Check @(24) @(51111) $flags $userSid '/test' $false

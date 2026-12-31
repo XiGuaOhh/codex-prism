@@ -1,3 +1,4 @@
+# Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh.
 # Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh.
 # Codex Prism · GPL-3.0-only · Modified 2026-12-20. Windows update recovery by Ghost1827 (#14).
 param(
@@ -53,12 +54,20 @@ function Find-PrismDesktopEndpoint {
   $main = $mains[0]
   $flags = @([regex]::Matches($main.CommandLine,'(?:^|\s)"?(--remote-debugging-(?:port|address)(?:=[^\s"]*)?)"?(?=\s|$)') |
     ForEach-Object { $_.Groups[1].Value })
-  if ($flags.Count -ne 2 -or $flags -cnotcontains '--remote-debugging-port=0' -or
-      $flags -cnotcontains '--remote-debugging-address=127.0.0.1') { return }
+  # A fixed port does not produce DevToolsActivePort. Accept only an exact
+  # match to the sole verified loopback listener of this user's desktop.
+  $portFlags = @($flags -cmatch '^--remote-debugging-port=(0|[1-9][0-9]{0,4})$')
+  if ($portFlags.Count -ne 1) { return }
+  $requested = [int]($portFlags[0].Split('=')[1])
+  if ($requested -gt 65535) { return }
+  if ($flags.Count -eq 1) {
+    if (!$requested) { return }
+  } elseif ($flags.Count -ne 2 -or $flags -cnotcontains '--remote-debugging-address=127.0.0.1') { return }
   $ownerId = [uint32]$main.ProcessId
   $listeners = @(Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -OwningProcess $ownerId -ErrorAction Stop)
   if ($listeners.Count -ne 1) { return }
   $number = [int]$listeners[0].LocalPort
+  if ($requested -and $number -ne $requested) { return }
   $path = Get-PrismBrowserPath $number $ownerId
   if ($path) { return @{ port=$number; path=$path } }
 }
