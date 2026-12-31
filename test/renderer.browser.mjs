@@ -4740,6 +4740,46 @@ test('heatmap requires opt-in, counts only new tokens and never copies IDs or te
   await heatWait(p,115);
 });
 
+test('heatmap handles empty usage breakdowns and distinguishes a baseline from no report',async t=>{
+  const open=await taskWindows(t,heatHome), p=await open('index');
+  await enableHeat(p);
+  await heatWait(p,0);
+  const status=p.locator(heatPanel+' output');
+  assert.match(await status.textContent(),/等待.*用量/);
+  const sample=totalTokens=>({inputTokens:0,outputTokens:0,totalTokens});
+  await heatReport(p,'thread',0,0,{tokenUsage:{total:sample(2000)}});
+  await p.waitForFunction(()=>document.querySelector('#codex-prism-heatmap output').textContent.includes('基线'));
+  await heatWait(p,0);
+  await heatReport(p,'thread',0,0,{tokenUsage:{total:sample(2070),last:sample(70)}});
+  await heatWait(p,70);
+});
+
+test('heatmap counts last-only reports once per turn across windows and resumes cumulative totals safely',async t=>{
+  const open=await taskWindows(t,heatHome);
+  const a=await open('index'), b=await open('detached-window');
+  await enableHeat(a);
+  await heatWait(b,0);
+  const partial=(p,turnId,n)=>heatReport(p,'private-thread',0,0,{turnId,tokenUsage:{
+    total:turnId==='private-B'?{totalTokens:0}:null,last:{totalTokens:n}
+  }});
+  await Promise.all([a,b].map(p=>partial(p,'private-A',60)));
+  await heatWait(a,60);
+  await partial(b,'private-B',25);
+  await heatWait(a,85);
+  await partial(a,'private-A',60);
+  await heatReport(a,'private-thread',600,25,{turnId:'private-B'});
+  await heatReport(a,'private-thread',625,25,{turnId:'private-C'});
+  await heatWait(b,110);
+  await partial(b,'private-D',30);
+  await heatWait(a,140);
+  await heatReport(a,'private-thread',655,30,{turnId:'private-D'});
+  await heatReport(a,'private-thread',660,5,{turnId:'private-E'});
+  await heatWait(a,145);
+  await heatWait(b,145);
+  assert.equal(await a.locator(heatPanel+' [data-sessions]').textContent(),'1');
+  assert.doesNotMatch(await a.evaluate(()=>JSON.stringify([localStorage,sent])),/private-thread|private-A|private-B/);
+});
+
 test('heatmap merges overlapping and detached-only reports exactly once and clears every window',async t=>{
   const open=await taskWindows(t,heatHome);
   const a=await open('index'),b=await open('detached-window');

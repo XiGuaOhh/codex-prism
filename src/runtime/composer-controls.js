@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by stone1524. */
@@ -718,19 +719,37 @@ function mountTokenCalendar(){
   function tokens(sample){
     if(count(sample?.inputTokens) && count(sample.outputTokens)){
       const sum=sample.inputTokens+sample.outputTokens;
-      return count(sum)?sum:null;
+      if(sum)return count(sum)?sum:null;
+      if(!count(sample.totalTokens))return 0;
     }
     return count(sample?.totalTokens)?sample.totalTokens:null;
   }
-  function record(owner,total,last){
+  function record(owner,total,last,turn){
     const prev=cursors.get(owner);
-    if(prev && total<=prev.total)return;
-    const delta=prev ? total-prev.total : (last!=null && last<=total ? last : 0);
+    const turns=prev?.turns || new Set();
+    let delta;
+    if(total==null){
+      // Without a cumulative counter, count at most one request per turn.
+      // Advance the high-water mark so a later total cannot count it again.
+      if(!last || !turn || turns.has(turn))return;
+      delta=last;
+      if(prev?.total!=null)total=prev.total+delta;
+    }else if(prev?.total!=null){
+      if(total<=prev.total)return;
+      delta=total-prev.total;
+    }else{
+      delta=last!=null && last<=total && !turns.has(turn) ? last : 0;
+    }
+    if(turn){
+      turns.add(turn);
+      if(turns.size>32)turns.delete(turns.values().next().value);
+    }
     const day=dayKey(new Date());
     cursors.delete(owner);
-    cursors.set(owner,{total,day:delta?day:prev?.day});
+    cursors.set(owner,{total,turns,day:delta?day:prev?.day});
     if(cursors.size>512)cursors.delete(cursors.keys().next().value);
-    if(!delta || !writer)return;
+    if(!delta){if(!prev)render();return;}
+    if(!writer)return;
     const [used,visits]=days[day]||[0,0];
     if(!count(used+delta))return;
     days[day]=[used+delta,visits+Number(prev?.day!==day)];
@@ -759,8 +778,9 @@ function mountTokenCalendar(){
       bus.onmessage=({data})=>{
         if(!active() || signal.aborted || !data || data.revision!==prefs.revision ||
            typeof data.owner!=='string' || !/^[0-9a-f]{32}$/.test(data.owner) ||
-           !count(data.total) || !(data.last===null || count(data.last)))return;
-        record(data.owner,data.total,data.last);
+           !(data.total===null || count(data.total)) || !(data.last===null || count(data.last)) ||
+           (data.turn!=null && (typeof data.turn!=='string' || !/^[0-9a-f]{32}$/.test(data.turn))))return;
+        record(data.owner,data.total,data.last,data.turn);
       };
     }catch{}
     const fallback=()=>{if(!signal.aborted)writer=location.pathname==='/index.html';};
@@ -771,27 +791,32 @@ function mountTokenCalendar(){
       return new Promise(done=>{release=done;});
     }).catch(fallback);
   }
-  function publish(id,total,last){
-    if(!bus || !win.crypto?.subtle){if(writer)record(id,total,last);return;}
+  function publish(id,total,last,key){
+    if(!bus || !win.crypto?.subtle){if(writer)record(id,total,last,key);return;}
     const {revision}=prefs,{signal}=lease;
     serial=serial.then(async()=>{
       if(signal.aborted || revision!==prefs.revision)return;
-      const bytes=new TextEncoder().encode(instance+'\nheat\n'+id);
-      const hash=await win.crypto.subtle.digest('SHA-256',bytes);
+      const digest=async label=>{
+        const bytes=new TextEncoder().encode(instance+'\nheat\n'+label);
+        const hash=await win.crypto.subtle.digest('SHA-256',bytes);
+        return Array.from(new Uint8Array(hash,0,16),n=>n.toString(16).padStart(2,'0')).join('');
+      };
+      const [owner,turn]=await Promise.all([digest(id),key?digest(id+'\n'+key):null]);
       if(signal.aborted || revision!==prefs.revision || !active())return;
-      const owner=Array.from(new Uint8Array(hash,0,16),n=>n.toString(16).padStart(2,'0')).join('');
-      bus.postMessage({owner,total,last,revision});
-      record(owner,total,last);
+      bus.postMessage({owner,total,last,turn,revision});
+      record(owner,total,last,turn);
     }).catch(()=>{});
   }
   function report(e){
     const msg=e.data;
     if(!active() || e.source!==win || e.origin!==win.location.origin ||
        msg?.type!=='mcp-notification' || msg.method!=='thread/tokenUsage/updated')return;
-    const {threadId,tokenUsage}=msg.params||{},host=msg.hostId||'local';
+    const {threadId,turnId,tokenUsage}=msg.params||{},host=msg.hostId||'local';
     if(![threadId,host].every(id=>typeof id==='string' && /^[\w.:-]{1,160}$/.test(id)))return;
-    const total=tokens(tokenUsage?.total);
-    if(total!=null && lease)publish(taskThread(host,threadId),total,tokens(tokenUsage?.last));
+    const reported=tokens(tokenUsage?.total),last=tokens(tokenUsage?.last);
+    const total=reported===0 && last ? null : reported;
+    const turn=typeof turnId==='string' && /^[\w.:-]{1,160}$/.test(turnId) ? turnId : null;
+    if(lease && (total!=null || (last && turn)))publish(taskThread(host,threadId),total,last,turn);
   }
 
   // The home view owns a single static calendar. A changing token counter
@@ -875,7 +900,8 @@ function mountTokenCalendar(){
     }
     const summary=()=>days[today]
       ?text('今天','Today')+'  ·  '+format.format(days[today][0])+' tokens'
-      :text('从开启时开始统计','Counts start when enabled');
+      :cursors.size ? text('已记录基线，等待新增用量','Baseline saved. Waiting for new usage')
+      :text('等待 Codex 上报用量','Waiting for usage from Codex');
     const describe=day=>dateFormat.format(new Date(day+'T12:00:00'))+'  ·  '+format.format(days[day]?.[0]||0)+' tokens';
     const show=e=>{if(e.target.dataset.day)readout.textContent=describe(e.target.dataset.day);};
     const reset=()=>{readout.textContent=summary();};
