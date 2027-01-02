@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-02 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
@@ -215,7 +216,9 @@ html[data-codex-prism-enabled="1"]:is([data-codex-prism-glow="1"],[data-codex-pr
 html:is([data-codex-os="win32"],[data-codex-os="windows"])[data-codex-prism-enabled="1"]:is(
   :not([data-codex-prism-skin="host"]),[data-codex-prism-wallpaper="1"]
 ) {
-  background-color:var(--cp-bg)!important;
+  /* Browser annotations copy our styles and data attributes, but must
+     leave the page underneath visible. Only fill the app's own window. */
+  &:not(.compact-window):has(> body > #root) { background-color:var(--cp-bg)!important; }
   & #root [data-app-shell-surface-backing]::after {clip-path:inset(-4px -4px 0 -4px);}
 }
 #codex-prism-wallpaper-layer { position:fixed; inset:0; z-index:-2; pointer-events:none; overflow:hidden; background:var(--cp-bg); }
@@ -699,9 +702,10 @@ html[data-codex-os="linux"][data-codex-prism-enabled="1"] {
   }
 }
 
-/* Let the native image viewer own the close target above the title bar. */
-body:has(:is([data-image-preview-toolbar],[data-image-preview-navigation],[data-testid="image-preview-dismiss-area"]):not(
-  [hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"],
-    :is([hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"]) *)) #codex-prism-dock-host {
+/* Direct portals need synchronous hit testing. Track nested viewers in
+   watchPortals so recycling a turn cannot invalidate a full-body search. */
+html[data-codex-prism-image-preview] #codex-prism-dock-host,
+body:has(> :is([data-image-preview-toolbar],[data-image-preview-navigation],[data-testid="image-preview-dismiss-area"]):not(
+  [hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"])) #codex-prism-dock-host {
   --cp-preview-trigger-display:none;
 }

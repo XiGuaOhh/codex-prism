@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-02 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
@@ -168,7 +169,7 @@
       const spectrum = !useScene && wp.file === catalogs.spectrum.file;
       const showPoster = spectrum && !ready && catalogs.videoPreview;
       activeEnabled = Boolean(cfg.enabled && wp.enabled && (useScene || ready || showPoster));
-      rootEl.setAttribute('data-codex-prism-wallpaper', activeEnabled ? '1' : '0');
+      setAttr(rootEl,'data-codex-prism-wallpaper',activeEnabled ? '1' : '0');
 
       if (!activeEnabled) {
         removeLayer();
@@ -217,13 +218,14 @@
       syncVideoPlayback();
     }
 
+    // Stage the transfer only. The host applies the whole snapshot immediately
+    // afterwards, including the video clock, pause rules and scene styles.
     function setMediaBlob(blob, mime, cfg, index, low) {
       if (destroyed) return;
       revokeUrl();
       currentFile = cfg.wallpaper.file;
       if (!blob) {
         currentKind = 'none';
-        apply(cfg);
         return;
       }
       const normMime = String(mime || blob.type || '').toLowerCase();
@@ -231,14 +233,12 @@
       else if (ALLOWED_IMAGE_TYPES.has(normMime)) currentKind = 'image';
       else {
         currentKind = 'none';
-        apply(cfg);
         return;
       }
       if (currentFile === catalogs.spectrum.file && index?.[0]) {
         spectrumTracks = [{data:blob, cuts:index[0]}, low && {data:low, cuts:index[1]}];
       }
       objectUrl = URL.createObjectURL(blob);
-      apply(cfg);
     }
 
     function getPreviewUrl(file) {

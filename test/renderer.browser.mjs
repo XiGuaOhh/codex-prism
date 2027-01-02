@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-02 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by jjj-n. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-31 by XiGuaOhh. */
@@ -263,7 +264,11 @@ test('Spectrum keeps both original tracks and releases temporary file URLs befor
       if(e.target.matches('video.cp-wp-media'))window.firstFrameHeld=e.target.paused;
     },true);
   });
-  await page.evaluate(settings=>window.__codexPrismApplyHostState(settings,true),cfg);
+  await page.waitForSelector('html[data-codex-prism-tint="1"]');
+  assert.equal(await page.evaluate(settings=>{
+    window.__codexPrismApplyHostState(settings,true);
+    return document.documentElement.dataset.codexPrismTint;
+  },cfg),'1','keep the poster palette until the first video frame is ready');
   await page.waitForFunction(()=>document.querySelector('video.cp-wp-media')?.currentTime>0);
   assert.equal(await page.evaluate(()=>window.firstFrameHeld),true);
   assert.equal(await page.evaluate(()=>window.__codexPrismApplyHostState.mediaTransport),'local-blob');
@@ -5393,11 +5398,19 @@ test('nested portals hide only the affected controls and release them on reuse a
   assert.deepEqual(await state(),['hidden','hidden','none']);
   await portals.evaluate(n=>n.remove());
   assert.deepEqual(await state(),original);
+  // Reused wrappers can turn into an image viewer without adding any nodes.
+  await page.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<div id="viewer"><div></div></div>'));
+  const viewer=page.locator('#viewer > div');
+  await viewer.evaluate(n=>n.setAttribute('data-image-preview-navigation',''));
+  assert.deepEqual(await state(),[original[0],original[1],'none']);
+  await viewer.evaluate(n=>n.removeAttribute('data-image-preview-navigation'));
+  assert.deepEqual(await state(),original);
 });
 
 test('Browser comment overlays stay transparent when they inherit wallpaper styles',async t=>{
   const page=await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}});
   await page.waitForSelector('#codex-prism-wallpaper-layer',{state:'attached'});
+  await page.evaluate(()=>{document.documentElement.dataset.codexOs='win32';});
   for(const themeMode of ['dark','light']){
     await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),
       normalizeConfig({themeMode,wallpaper:{enabled:true,scene:'aurora'}}));
@@ -5410,6 +5423,7 @@ test('Browser comment overlays stay transparent when they inherit wallpaper styl
       for(const attr of document.documentElement.attributes)
         overlay.documentElement.setAttribute(attr.name,attr.value);
       overlay.documentElement.classList.add('compact-window');
+      overlay.body.appendChild(overlay.createElement('div')).id='browser-sidebar-comment-popup-root';
       overlay.documentElement.style.background='transparent';
       overlay.body.style.background='transparent';
       for(const style of document.head.querySelectorAll('style'))
@@ -5770,7 +5784,7 @@ test('recycling a turn does not invalidate multi-level picker and timeline desce
     const result=[];
     function walk(rules){
       for(const rule of rules){
-        if(/html:has\(|:has\(\[data-(?:model-picker-power-slider-orbit-field|thread-scroll-footer|app-shell-main-pane)\]\s+/.test(rule.selectorText||''))result.push(rule.selectorText);
+        if(/html:has\(|body:has\((?!\s*>)|:has\(\[data-(?:model-picker-power-slider-orbit-field|thread-scroll-footer|app-shell-main-pane)\]\s+/.test(rule.selectorText||''))result.push(rule.selectorText);
         if(rule.cssRules)walk(rule.cssRules);
       }
     }

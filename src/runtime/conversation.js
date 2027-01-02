@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-02 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2027-01-01 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-30 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-27 by XiGuaOhh. */
@@ -12,19 +13,22 @@
 // A :has() on html can recheck the entire thread when Chromium recycles
 // one turn. Track native menus and dialogs locally, including cached ones.
 function watchPortals(){
-  const selector='[role="dialog"],[role="menu"]';
+  const preview='[data-image-preview-toolbar],[data-image-preview-navigation]';
+  const selector='[role="dialog"],[role="menu"],'+preview;
   const hidden='[hidden],[aria-hidden="true"],[data-state="closed"],[data-app-shell-active-page="false"]';
   const portals=new Set(doc.body.querySelectorAll(selector));
   function sync(){
-    let modal=false,menu=false;
+    let modal=false,menu=false,image=false;
     for(const el of portals){
       if(!el.isConnected || !el.matches(selector)){portals.delete(el);continue;}
       if(el.closest(hidden))continue;
       modal ||= el.matches('[role="dialog"][aria-modal="true"]');
       menu ||= el.matches('[role="menu"][data-state="open"]');
+      image ||= el.parentElement!==doc.body && el.matches(preview);
     }
     setAttr(de,'data-codex-prism-modal',modal?'1':null);
     setAttr(de,'data-codex-prism-menu',menu?'1':null);
+    setAttr(de,'data-codex-prism-image-preview',image?'1':null);
   }
   const changes=new MutationObserver(records=>{
     let dirty=false,removed=false;
@@ -53,9 +57,10 @@ function watchPortals(){
     if(dirty)sync();
   });
   changes.observe(doc.body,{childList:true,subtree:true,attributes:true,attributeFilter:[
-    'role','aria-modal','hidden','aria-hidden','data-state','data-app-shell-active-page']});
+    'role','aria-modal','hidden','aria-hidden','data-state','data-app-shell-active-page',
+    'data-image-preview-toolbar','data-image-preview-navigation']});
   sync();
-  return ()=>{changes.disconnect();portals.clear();};
+  return ()=>{changes.disconnect();portals.clear();de.removeAttribute('data-codex-prism-image-preview');};
 }
 function mountConversation() {
   let stopPortals=watchPortals();

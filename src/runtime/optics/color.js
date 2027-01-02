@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-02 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · 2026-12-14
  * Extract a small, stable palette locally. No filenames or pixel data leave
  * the renderer. Motion wallpapers use one decoded frame to avoid flicker. */
@@ -92,10 +93,14 @@ function mountWallpaperColors() {
       }
       return;
     }
+    // Spectrum keeps displaying its poster until loadeddata. Clearing its
+    // palette here would repaint the entire transcript twice in succession.
+    const keepPoster=next?.tagName==='VIDEO' && source?.tagName==='IMG' &&
+      next.dataset.source===catalogs.spectrum.file && next.poster===url && !!url;
     cleanup?.();
     cleanup=source=pixels=null;
     url='';
-    commit(null);
+    if (!keepPoster) commit(null);
     if (!next) return;
     source=next; url=next.src;
     const ready=next.tagName==='VIDEO'?'loadeddata':'load';

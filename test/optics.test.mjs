@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2027-01-02 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-23 by XiGuaOhh. */
 /* Codex Prism · GPL-3.0-only · 2026-12-14 */
 import test from 'node:test';
@@ -148,7 +149,7 @@ test('compiled renderer exits without side effects for unsupported windows', () 
   // The preview dismiss target is an optional CSS fallback only. Do not
   // couple runtime logic or any other selector to an exact test ID.
   const css=fs.readFileSync(new URL('../src/runtime/theme-styles.css',import.meta.url),'utf8');
-  const preview=css.match(/body:has\(:is\(\[data-image-preview-toolbar\][^{}]*#codex-prism-dock-host\s*\{\s*--cp-preview-trigger-display:none;\s*\}/)?.[0];
+  const preview=css.match(/body:has\(> :is\(\[data-image-preview-toolbar\][^{}]*#codex-prism-dock-host\s*\{\s*--cp-preview-trigger-display:none;\s*\}/)?.[0];
   assert.ok(preview?.includes('[data-testid="image-preview-dismiss-area"]'));
   assert.equal(script.split('data-testid=').length-1,1);
   assert.ok(script.includes(JSON.stringify(preview).slice(1,-1)));
