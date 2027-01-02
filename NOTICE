@@ -12,6 +12,10 @@ Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
 OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2027-01-02 (v0.4.12) Restored transparent browser annotations on
+    Windows, narrowed image preview checks during scrolling and retained
+    Spectrum colors across the first frame. Removed a duplicate wallpaper
+    settings pass and added regression coverage.
   - 2027-01-01 (v0.4.11) Kept footer blur off the scrollbar, clipped the
     Windows bottom outline and restored fixed-port detection. Reduced video
     transfer memory, streamed imports and adjusted Spectrum startup timing.

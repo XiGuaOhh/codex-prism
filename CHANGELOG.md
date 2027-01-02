@@ -1,5 +1,25 @@
 # 更新日志 · Changelog
 
+## [v0.4.12](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.12) · 2027-01-02
+
+### 批注窗口透明修复与滚动优化
+
+- 修复 Windows 上浏览器批注窗口继承主窗口底色、遮住下方页面的问题。深色和浅色主题都保留透明背景。
+- 长对话滚动时，缩小图片预览的样式检查范围，减少消息列表更新时的重复计算。
+- 内置 Spectrum 从预览图切换到视频时保留主题色，直到首帧就绪。视频加载时只应用一次壁纸设置，保留原始分辨率、播放速度和智能帧率设置。系统负载较高时仍可能掉帧。
+
+**更新方式**　v0.2.0 至 v0.4.11 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新** 获取本版全部修复。升级保留设置和壁纸。
+
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.12/Codex-Prism-v0.4.12-Windows.zip) · [Linux 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.4.12/Codex-Prism-v0.4.12-Linux.tar.gz)
+
+### Browser annotations, scrolling and video wallpapers
+
+- Browser annotation windows on Windows now stay transparent in both light and dark themes.
+- Long chats do less style work when Codex recycles messages during scrolling.
+- Spectrum keeps the poster palette until the first video frame is ready. Prism applies wallpaper settings once per transfer and preserves resolution, playback speed and smart frame rate settings. Heavy system load can still cause dropped frames.
+
+**Upgrade**　On v0.2.0 through v0.4.11, use **Alt + Shift + P → System → Live UI updates → Check for updates** for all fixes in this release. Your settings and wallpapers are preserved.
+
 ## [v0.4.11](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.4.11) · 2027-01-01
 
 ### 视频壁纸内存优化与 Windows 显示修复
